@@ -1,4 +1,4 @@
-package id.router.meig
+package com.mrtakt.meiglink
 
 import org.json.JSONArray
 import org.json.JSONException

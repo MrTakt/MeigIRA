@@ -2,15 +2,30 @@ plugins {
     id 'com.android.application'
     id 'org.jetbrains.kotlin.android'
 }
+// Kunci tanda tangan tetap (dari secret SIGNING_KEY) agar APK baru bisa menimpa yang lama
+def keyFile = file('meiglink.p12')
 android {
-    namespace 'id.router.meig'
+    namespace 'com.mrtakt.meiglink'
     compileSdk 34
     defaultConfig {
-        applicationId "id.router.meig"
+        applicationId "com.mrtakt.meiglink"
         minSdk 24
         targetSdk 34
-        versionCode 9
-        versionName "5.1"
+        // nomor versi naik otomatis pada tiap build di GitHub
+        versionCode 100 + (System.getenv("GITHUB_RUN_NUMBER") ?: "0").toInteger()
+        versionName "6.0"
+    }
+    signingConfigs {
+        tetap {
+            storeFile keyFile
+            storeType 'PKCS12'
+            storePassword 'MJTX85MTnTSXwK6HpDUUojZt'
+            keyAlias 'meiglink'
+            keyPassword 'MJTX85MTnTSXwK6HpDUUojZt'
+        }
+    }
+    buildTypes {
+        debug { if (keyFile.exists()) signingConfig signingConfigs.tetap }
     }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17

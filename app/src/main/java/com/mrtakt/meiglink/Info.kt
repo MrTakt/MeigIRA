@@ -1,10 +1,42 @@
-package id.router.meig
+package com.mrtakt.meiglink
 
+import android.app.AlertDialog
+import android.graphics.Color
+import android.text.TextUtils
+import android.view.Gravity
+import android.view.View
 import android.widget.LinearLayout
+import org.json.JSONArray
 import org.json.JSONObject
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Locale
+
+/** Satu nilai sinyal: teks siap tampil dan mutu 0..1 untuk warna serta batang. */
+class SignalValue(val text: String, val quality: Float)
+
+fun soft(color: Int) = (color and 0x00FFFFFF) or 0x22000000
+
+fun qualityColor(q: Float) = if (q >= 0.6f) Palette.good else if (q >= 0.35f) Palette.warn else Palette.bad
+
+/** RSRP, RSRQ, SNR, SINR dengan rumus yang sama seperti halaman RF web admin. */
+fun signalValues(d: JSONObject): List<SignalValue> {
+    val nr = d.optString("mnet_sysmode") == "nr5g"
+    fun value(key: String, scale: Double, offset: Double, low: Double, high: Double): SignalValue {
+        val raw = d.optDouble(key, 0.0)
+        if (raw == 0.0 || raw.isNaN()) return SignalValue("--", 0f)
+        val v = raw * scale + offset
+        return SignalValue(String.format(Locale.US, "%.1f", v), ((v - low) / (high - low)).toFloat().coerceIn(0f, 1f))
+    }
+    val sinr = d.optString("mnet_sinr")
+    val number = sinr.toDoubleOrNull()
+    return listOf(
+        value("mnet_rsrp", 1.0, if (nr) -157.0 else -141.0, -120.0, -70.0),
+        value("mnet_rsrq", 0.5, if (nr) -43.5 else -20.0, -20.0, -5.0),
+        value("mnet_snr", if (nr) 0.5 else 0.2, if (nr) -23.5 else -20.2, -5.0, 25.0),
+        SignalValue(sinr.ifEmpty { "--" }, if (number == null) 0f else ((number + 5) / 30).toFloat().coerceIn(0f, 1f))
+    )
+}
 
 // Perangkat, statistik, sinyal, info koneksi, dan pengaturan aplikasi
 
@@ -27,43 +59,77 @@ fun limitBytes(d: JSONObject): Double {
     return if (value.isNaN()) 0.0 else value * factor
 }
 
+private class Devices(val hosts: JSONArray, val rssi: Map<String, Int>)
+
 fun MainActivity.devicesPage() {
-    load({
-        val hosts = it.read("router_get_hosts_info").getJSONObject("data").getJSONArray("rt_hosts_list")
-        val signal = runCatching {
-            it.read("wifi_get_client_rssi").getJSONObject("data").getJSONArray("wifi_rssi_list")
-        }.getOrNull()
-        hosts to signal
-    }) { (list, signal) ->
+    load({ client ->
+        val hosts = client.read("router_get_hosts_info").getJSONObject("data").getJSONArray("rt_hosts_list")
         val rssi = HashMap<String, Int>()
-        if (signal != null) for (i in 0 until signal.length()) {
-            val s = signal.getJSONObject(i)
-            rssi[s.optString("mac_addr").uppercase(Locale.US)] = s.optInt("rssi")
-        }
-        label(content, "${list.length()} perangkat terhubung", 14f, Palette.muted)
-        for (i in 0 until list.length()) {
-            val h = list.getJSONObject(i)
-            val mac = h.optString("rt_hosts_mac")
-            val name = h.optString("rt_hosts_hostname")
-            val blocked = h.optString("rt_hosts_block_status") == "block"
-            val c = card(content)
-            heading(c, Glyph.DEVICE, name.ifEmpty { "Tanpa nama" })
-            row(c, Glyph.INFO, "IP", h.optString("rt_hosts_ip"))
-            row(c, Glyph.LOCK, "MAC", mac)
-            val ssid = h.optString("rt_hosts_ssid")
-            if (ssid.isNotEmpty()) row(c, Glyph.WIFI, "Jaringan", ssid)
-            rssi[mac.uppercase(Locale.US)]?.let { row(c, Glyph.SIGNAL, "Sinyal", "$it dBm") }
-            if (h.has("rt_hosts_uptime")) row(c, Glyph.CLOCK, "Terhubung", duration(h.optLong("rt_hosts_uptime")))
-            val action = if (blocked) "Buka blokir" else "Blokir"
-            button(c, action, if (blocked) Palette.accent else Palette.bad, if (blocked) Glyph.CHECK else Glyph.BLOCK) {
-                val value = "$mac,${name.replace(",", " ")},${if (blocked) "allow" else "deny"}"
-                save("$action $name? Jangan memblokir HP ini sendiri.", {
-                    it.write("router_set_hosts_block_sta_params", JSONObject().put("rt_obj_value_info", value))
-                }) { open(Page.DEVICES) }
+        runCatching {
+            val list = client.read("wifi_get_client_rssi").getJSONObject("data").getJSONArray("wifi_rssi_list")
+            for (i in 0 until list.length()) {
+                val item = list.getJSONObject(i)
+                rssi[item.optString("mac_addr").uppercase(Locale.US)] = item.optInt("rssi")
             }
         }
-        button(content, "Segarkan", Palette.text, Glyph.RESTART) { open(Page.DEVICES) }
+        Devices(hosts, rssi)
+    }) { result ->
+        label(content, "${result.hosts.length()} perangkat tersambung", 13f, Palette.muted)
+        var line = LinearLayout(this)
+        for (i in 0 until result.hosts.length()) {
+            val h = result.hosts.getJSONObject(i)
+            if (i % 2 == 0) {
+                line = LinearLayout(this)
+                content.addView(line, LinearLayout.LayoutParams(MATCH, WRAP))
+            }
+            deviceTile(line, h, result.rssi[h.optString("rt_hosts_mac").uppercase(Locale.US)])
+        }
+        if (result.hosts.length() % 2 == 1) line.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
     }
+}
+
+private fun MainActivity.deviceTile(parent: LinearLayout, h: JSONObject, rssi: Int?) {
+    val mac = h.optString("rt_hosts_mac")
+    val name = h.optString("rt_hosts_hostname").ifEmpty { "Tanpa nama" }
+    val blocked = h.optString("rt_hosts_block_status") == "block"
+
+    val box = column()
+    box.background = rounded(Palette.card, dp(18))
+    box.setPadding(dp(12), dp(12), dp(12), dp(10))
+
+    val top = LinearLayout(this)
+    top.gravity = Gravity.CENTER_VERTICAL
+    top.addView(IconView(this, Glyph.DEVICE, if (blocked) Palette.bad else Palette.accent),
+        LinearLayout.LayoutParams(dp(28), dp(28)))
+    top.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
+    val color = if (blocked) Palette.accent else Palette.bad
+    val action = if (blocked) "Buka blokir" else "Blokir"
+    val block = iconButton(if (blocked) Glyph.CHECK else Glyph.BLOCK, "$action $name", color, soft(color)) {
+        val value = "$mac,${h.optString("rt_hosts_hostname").replace(",", " ")},${if (blocked) "allow" else "deny"}"
+        save("$action $name? Jangan memblokir HP ini sendiri.", {
+            it.write("router_set_hosts_block_sta_params", JSONObject().put("rt_obj_value_info", value))
+        }) { open(Page.DEVICES) }
+    }
+    top.addView(block, LinearLayout.LayoutParams(dp(40), dp(40)))
+    box.addView(top)
+
+    val title = label(box, name, 14f, bold = true)
+    title.setSingleLine(true)
+    title.ellipsize = TextUtils.TruncateAt.END
+    label(box, h.optString("rt_hosts_ip"), 12f, Palette.muted)
+    label(box, rssi?.let { "$it dBm" } ?: "Kabel / tanpa data", 12f, Palette.muted)
+
+    pressable(box) {
+        val lines = mutableListOf("IP: ${h.optString("rt_hosts_ip")}", "MAC: $mac")
+        if (h.optString("rt_hosts_ssid").isNotEmpty()) lines.add("Jaringan: ${h.optString("rt_hosts_ssid")}")
+        rssi?.let { lines.add("Sinyal: $it dBm") }
+        if (h.has("rt_hosts_uptime")) lines.add("Terhubung: ${duration(h.optLong("rt_hosts_uptime"))}")
+        AlertDialog.Builder(this).setTitle(name).setMessage(lines.joinToString("\n"))
+            .setPositiveButton("Tutup", null).show()
+    }
+    val lp = LinearLayout.LayoutParams(0, MATCH, 1f)
+    lp.setMargins(dp(4), dp(4), dp(4), dp(4))
+    parent.addView(box, lp)
 }
 
 fun MainActivity.statsPage() {
@@ -138,7 +204,6 @@ fun MainActivity.signalPage() {
             row(cell, Glyph.SIGNAL, "RSRQ ENDC", value("mnet_endc_rsrq", 0.5, -43.5, "dB"))
             row(cell, Glyph.SIGNAL, "SNR ENDC", value("mnet_endc_snr", 0.5, -23.5, "dB"))
         }
-        button(content, "Segarkan", Palette.accent, Glyph.RESTART) { open(Page.SIGNAL) }
         // Carrier aggregation (gabungan band), rumus lebar pita sama dengan web
         request({ it.read("mnet_get_ca_list").getJSONObject("data").getJSONArray("mnet_ca_list") }, failed = {}) { list ->
             val ca = card(content)
@@ -182,28 +247,39 @@ fun MainActivity.connectionPage() {
 fun MainActivity.settingsPage() {
     content.removeAllViews()
     val theme = card(content)
-    heading(theme, Glyph.SETTINGS, "Tampilan")
-    val night = toggle(theme, "Mode gelap", prefs.getBoolean("dark", false))
-    night.setOnCheckedChangeListener { _, checked ->
-        prefs.edit().putBoolean("dark", checked).apply()
-        recreate()
-    }
-    label(theme, "Warna utama", 13f, Palette.muted)
-    val chosen = prefs.getInt("accent", 0)
-    Palette.accentNames.forEachIndexed { i, name ->
-        val selected = i == chosen
-        button(theme, name, if (selected) Palette.accent else Palette.text, if (selected) Glyph.CHECK else null) {
-            prefs.edit().putInt("accent", i).apply()
-            recreate()
+    val line = LinearLayout(this)
+    line.gravity = Gravity.CENTER_VERTICAL
+    val dark = prefs.getBoolean("dark", false)
+    val title = label(line, if (dark) "Mode gelap" else "Mode terang", 16f, bold = true)
+    title.layoutParams = LinearLayout.LayoutParams(0, WRAP, 1f)
+    for ((night, glyph) in listOf(false to Glyph.SUN, true to Glyph.MOON)) {
+        val active = night == dark
+        val b = iconButton(glyph, if (night) "Mode gelap" else "Mode terang",
+            if (active) Color.WHITE else Palette.muted, if (active) Palette.accent else Palette.bg) {
+            if (!active) {
+                prefs.edit().putBoolean("dark", night).apply()
+                recreate()
+            }
         }
+        val lp = LinearLayout.LayoutParams(dp(44), dp(44))
+        lp.setMargins(dp(8), 0, 0, 0)
+        line.addView(b, lp)
     }
+    theme.addView(line)
+
     val c = card(content)
-    heading(c, Glyph.RESTART, "Router")
     button(c, "Restart router", Palette.bad, Glyph.RESTART) {
         save("Restart router sekarang? Pengaturan tidak dihapus.", { it.write("reboot") })
     }
     button(c, "Keluar", Palette.text, Glyph.LOGOUT) { logout() }
+
     val about = card(content)
-    heading(about, Glyph.INFO, "Tentang $APP_NAME")
-    creator(about)
+    val logo = LinearLayout.LayoutParams(dp(64), dp(64))
+    logo.gravity = Gravity.CENTER_HORIZONTAL
+    logo.setMargins(0, dp(6), 0, dp(4))
+    about.addView(LogoView(this), logo)
+    label(about, APP_NAME, 20f, bold = true).gravity = Gravity.CENTER
+    label(about, "Versi 6.0", 12f, Palette.muted).gravity = Gravity.CENTER
+    label(about, "Dibuat oleh : $CREATOR\ndibantu oleh Claude", 14f).gravity = Gravity.CENTER
+    button(about, "MrTakt/MeigIRA", Palette.text, Glyph.CODE) { openRepo() }
 }

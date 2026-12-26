@@ -1,4 +1,4 @@
-package id.router.meig
+package com.mrtakt.meiglink
 
 import android.app.Activity
 import android.app.AlertDialog
@@ -17,6 +17,10 @@ import android.text.SpannableString
 import android.text.Spanned
 import android.text.style.ImageSpan
 import android.view.Gravity
+import android.view.MotionEvent
+import android.view.View
+import android.view.ViewGroup
+import android.view.animation.DecelerateInterpolator
 import android.widget.ArrayAdapter
 import android.widget.Button
 import android.widget.EditText
@@ -33,8 +37,8 @@ const val MATCH = LinearLayout.LayoutParams.MATCH_PARENT
 const val WRAP = LinearLayout.LayoutParams.WRAP_CONTENT
 
 const val APP_NAME = "MeigLink"
-const val CREATOR = "MrTakt"
-const val GITHUB_URL = "https://github.com/MrTakt"
+const val CREATOR = "Yuki"
+const val GITHUB_URL = "https://github.com/MrTakt/MeigIRA"
 
 /** Komponen tampilan dan cara bicara dengan router yang dipakai semua halaman. */
 abstract class BaseActivity : Activity() {
@@ -88,6 +92,7 @@ abstract class BaseActivity : Activity() {
         }) {
             content.removeAllViews()
             show(it)
+            animateIn(content)
         }
     }
 
@@ -232,7 +237,7 @@ abstract class BaseActivity : Activity() {
         b.text = if (glyph == null) name else withIcon(name, glyph, textColor)
         b.background = rounded(if (filled) color else Palette.bg, dp(14))
         b.stateListAnimator = null
-        b.setOnClickListener { click() }
+        pressable(b) { click() }
         val lp = LinearLayout.LayoutParams(MATCH, dp(48))
         lp.setMargins(0, dp(6), 0, dp(6))
         parent.addView(b, lp)
@@ -247,19 +252,49 @@ abstract class BaseActivity : Activity() {
         }
     }
 
-    /** Nama pembuat dan tautan GitHub yang dibuka di browser. */
-    fun creator(parent: LinearLayout) {
-        label(parent, "Dibuat oleh $CREATOR", 13f, Palette.muted).gravity = Gravity.CENTER
-        val link = label(parent, GITHUB_URL.removePrefix("https://"), 14f, Palette.accent, true)
-        link.gravity = Gravity.CENTER
-        link.setPadding(0, dp(10), 0, dp(10))
-        link.setOnClickListener {
-            try {
-                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(GITHUB_URL)))
-            } catch (e: ActivityNotFoundException) {
-                toast("Tidak ada browser. Buka $GITHUB_URL")
-            }
+    fun openRepo() {
+        try {
+            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(GITHUB_URL)))
+        } catch (e: ActivityNotFoundException) {
+            toast("Tidak ada browser. Buka $GITHUB_URL")
         }
+    }
+
+    // ---------- Animasi ----------
+
+    /** Isi muncul bergantian dari bawah. */
+    fun animateIn(group: ViewGroup) {
+        for (i in 0 until group.childCount) {
+            val v = group.getChildAt(i)
+            v.alpha = 0f
+            v.translationY = dp(24).toFloat()
+            v.animate().alpha(1f).translationY(0f).setDuration(280)
+                .setStartDelay(minOf(i, 8) * 45L).setInterpolator(DecelerateInterpolator()).start()
+        }
+    }
+
+    /** Efek mengecil saat ditekan; klik tetap diproses seperti biasa. */
+    fun pressable(view: View, click: () -> Unit) {
+        view.setOnClickListener { click() }
+        view.setOnTouchListener { v, event ->
+            val down = event.actionMasked == MotionEvent.ACTION_DOWN
+            if (down || event.actionMasked == MotionEvent.ACTION_UP || event.actionMasked == MotionEvent.ACTION_CANCEL) {
+                val scale = if (down) 0.95f else 1f
+                v.animate().scaleX(scale).scaleY(scale).setStartDelay(0).setDuration(110).start()
+            }
+            false
+        }
+    }
+
+    /** Tombol berupa ikon bulat. */
+    fun iconButton(glyph: Glyph, description: String, color: Int, background: Int, click: () -> Unit): LinearLayout {
+        val box = column()
+        box.gravity = Gravity.CENTER
+        box.background = rounded(background, dp(22))
+        box.addView(IconView(this, glyph, color), LinearLayout.LayoutParams(dp(22), dp(22)))
+        box.contentDescription = description
+        pressable(box) { click() }
+        return box
     }
 
     fun toast(message: String) {

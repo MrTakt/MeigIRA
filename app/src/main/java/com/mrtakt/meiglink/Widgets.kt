@@ -1,5 +1,6 @@
-package id.router.meig
+package com.mrtakt.meiglink
 
+import android.animation.ValueAnimator
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
@@ -7,6 +8,7 @@ import android.graphics.Paint
 import android.graphics.RectF
 import android.graphics.Typeface
 import android.view.View
+import android.view.animation.DecelerateInterpolator
 import kotlin.math.max
 import kotlin.math.min
 
@@ -22,16 +24,13 @@ object Palette {
     val warn = 0xFFF59F00.toInt()
     val bad = 0xFFE5484D.toInt()
 
-    val accentNames = listOf("Biru", "Hijau", "Ungu", "Oranye")
-    private val accents = listOf(0xFF3D5AFE, 0xFF0CA678, 0xFF7950F2, 0xFFE8590C).map { it.toInt() }
-
-    fun apply(dark: Boolean, accentIndex: Int) {
+    fun apply(dark: Boolean) {
         bg = (if (dark) 0xFF0F1115 else 0xFFF5F6F8).toInt()
         card = (if (dark) 0xFF1A1D23 else 0xFFFFFFFF).toInt()
         text = (if (dark) 0xFFECEEF2 else 0xFF16181D).toInt()
         muted = 0xFF8A909C.toInt()
         track = (if (dark) 0xFF2A2E37 else 0xFFE9EBF0).toInt()
-        accent = accents.getOrElse(accentIndex) { accents[0] }
+        accent = 0xFF0CA678.toInt()
     }
 }
 
@@ -50,18 +49,45 @@ class RingView(
         contentDescription = "$label $value"
     }
 
+    private var animator: ValueAnimator? = null
+
+    /** Perbarui isi; busur bergerak halus ke nilai baru. */
     fun update(progress: Float, color: Int, value: String, label: String = this.label) {
-        this.progress = progress
         this.color = color
         this.value = value
         this.label = label
         contentDescription = "$label $value"
-        invalidate()
+        animateTo(progress)
+    }
+
+    private fun animateTo(target: Float) {
+        animator?.cancel()
+        animator = ValueAnimator.ofFloat(progress, target).apply {
+            duration = 700
+            interpolator = DecelerateInterpolator()
+            addUpdateListener {
+                progress = it.animatedValue as Float
+                invalidate()
+            }
+            start()
+        }
+    }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        val target = progress
+        progress = 0f
+        animateTo(target)
+    }
+
+    override fun onDetachedFromWindow() {
+        animator?.cancel()
+        super.onDetachedFromWindow()
     }
 
     override fun onDraw(canvas: Canvas) {
         val size = min(width, height).toFloat()
-        val stroke = size * 0.085f
+        val stroke = size * 0.075f
         val cx = width / 2f
         val cy = height / 2f
         val r = (size - stroke) / 2f
@@ -75,16 +101,50 @@ class RingView(
         paint.color = color
         if (progress > 0) canvas.drawArc(box, 135f, 270f * progress.coerceAtMost(1f), false, paint)
 
+        // teks dikecilkan bila perlu agar selalu muat di dalam lingkaran
+        fun text(t: String, textSize: Float, y: Float) {
+            paint.textSize = textSize
+            val room = size * 0.66f
+            val wide = paint.measureText(t)
+            if (wide > room) paint.textSize = textSize * room / wide
+            canvas.drawText(t, cx, y, paint)
+        }
         paint.style = Paint.Style.FILL
         paint.textAlign = Paint.Align.CENTER
         paint.typeface = Typeface.DEFAULT_BOLD
         paint.color = Palette.text
-        paint.textSize = size * 0.2f
-        canvas.drawText(value, cx, cy + size * 0.06f, paint)
+        text(value, size * 0.17f, cy + size * 0.04f)
         paint.typeface = Typeface.DEFAULT
         paint.color = Palette.muted
-        paint.textSize = size * 0.11f
-        canvas.drawText(label, cx, cy + size * 0.24f, paint)
+        text(label, size * 0.085f, cy + size * 0.19f)
+    }
+}
+
+/** Logo MeigLink: kotak hijau dengan pancaran sinyal dan dua titik tersambung. */
+class LogoView(context: Context) : View(context) {
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+
+    init {
+        contentDescription = "Logo MeigLink"
+    }
+
+    override fun onDraw(canvas: Canvas) {
+        val s = min(width, height) / 100f
+        canvas.translate((width - 100 * s) / 2, (height - 100 * s) / 2)
+        canvas.scale(s, s)
+        paint.style = Paint.Style.FILL
+        paint.color = Palette.accent
+        canvas.drawRoundRect(RectF(0f, 0f, 100f, 100f), 28f, 28f, paint)
+        paint.color = 0xFFFFFFFF.toInt()
+        paint.style = Paint.Style.STROKE
+        paint.strokeWidth = 7f
+        paint.strokeCap = Paint.Cap.ROUND
+        canvas.drawArc(RectF(18f, 22f, 82f, 86f), 225f, 90f, false, paint)
+        canvas.drawArc(RectF(31f, 36f, 69f, 74f), 225f, 90f, false, paint)
+        canvas.drawLine(36f, 72f, 64f, 72f, paint)
+        paint.style = Paint.Style.FILL
+        canvas.drawCircle(33f, 72f, 7f, paint)
+        canvas.drawCircle(67f, 72f, 7f, paint)
     }
 }
 
@@ -114,7 +174,8 @@ class BarsView(context: Context, private val values: DoubleArray) : View(context
 
 enum class Glyph {
     HOME, DEVICE, WIFI, SETTINGS, CHART, DOWN, UP, DATA, SIGNAL, TOWER, CLOCK, CALENDAR, RESTART, LOGOUT, BLOCK, CHECK,
-    BACK, GRID, LOCK, INFO, SIM, SHIELD, PLUS
+    BACK, GRID, LOCK, INFO, SIM, SHIELD, PLUS,
+    SUN, MOON, CODE, EYE, EYE_OFF
 }
 
 /** Ikon garis yang dipakai di seluruh aplikasi, digambar pada bidang 24 x 24. */
@@ -244,6 +305,32 @@ class IconView(context: Context, private val glyph: Glyph, private val color: In
                     c.drawRoundRect(RectF(8f, 11f, 16f, 17f), 1f, 1f, p)
                 }
                 Glyph.SHIELD -> line(12f, 3f, 19f, 6f, 18f, 15f, 12f, 21f, 6f, 15f, 5f, 6f, 12f, 3f)
+                Glyph.SUN -> {
+                    c.drawCircle(12f, 12f, 4f, p)
+                    line(12f, 2f, 12f, 4f)
+                    line(12f, 20f, 12f, 22f)
+                    line(2f, 12f, 4f, 12f)
+                    line(20f, 12f, 22f, 12f)
+                    line(5f, 5f, 6.5f, 6.5f)
+                    line(17.5f, 17.5f, 19f, 19f)
+                    line(19f, 5f, 17.5f, 6.5f)
+                    line(5f, 19f, 6.5f, 17.5f)
+                }
+                Glyph.MOON -> {
+                    arc(3f, 3f, 21f, 21f, 30f, 240f)
+                    arc(9f, -3f, 27f, 15f, 90f, 120f)
+                }
+                Glyph.CODE -> {
+                    line(8f, 7f, 3f, 12f, 8f, 17f)
+                    line(16f, 7f, 21f, 12f, 16f, 17f)
+                    line(14f, 5f, 10f, 19f)
+                }
+                Glyph.EYE, Glyph.EYE_OFF -> {
+                    arc(2f, 6f, 22f, 26f, 217f, 106f)
+                    arc(2f, -2f, 22f, 18f, 37f, 106f)
+                    c.drawCircle(12f, 12f, 3f, p)
+                    if (glyph == Glyph.EYE_OFF) line(4f, 4f, 20f, 20f)
+                }
                 Glyph.PLUS -> {
                     line(12f, 5f, 12f, 19f)
                     line(5f, 12f, 19f, 12f)

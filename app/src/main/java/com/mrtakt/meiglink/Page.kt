@@ -1,6 +1,6 @@
-package id.router.meig
+package com.mrtakt.meiglink
 
-/** Semua halaman; parent menentukan tujuan tombol kembali. */
+/** Semua halaman; inMenu menentukan tujuan tombol kembali. */
 enum class Page(val title: String, val glyph: Glyph, val show: MainActivity.() -> Unit, val inMenu: Boolean = true) {
     HOME("Beranda", Glyph.HOME, { homePage() }, false),
     DEVICES("Perangkat", Glyph.DEVICE, { devicesPage() }, false),
