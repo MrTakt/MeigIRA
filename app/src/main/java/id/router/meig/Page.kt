@@ -1,0 +1,25 @@
+package id.router.meig
+
+/** Semua halaman; parent menentukan tujuan tombol kembali. */
+enum class Page(val title: String, val glyph: Glyph, val show: MainActivity.() -> Unit, val inMenu: Boolean = true) {
+    HOME("Beranda", Glyph.HOME, { homePage() }, false),
+    DEVICES("Perangkat", Glyph.DEVICE, { devicesPage() }, false),
+    MENU("Menu", Glyph.GRID, { menuPage() }, false),
+    SETTINGS("Atur", Glyph.SETTINGS, { settingsPage() }, false),
+    STATS("Statistik data", Glyph.CHART, { statsPage() }),
+    LIMIT("Batas data", Glyph.DATA, { limitPage() }),
+    SIGNAL("Detail sinyal", Glyph.SIGNAL, { signalPage() }),
+    CONNECTION("Info koneksi", Glyph.INFO, { connectionPage() }),
+    MOBILE("Data seluler", Glyph.TOWER, { mobilePage() }),
+    APN("Profil APN", Glyph.SIM, { apnPage() }),
+    PIN("PIN SIM", Glyph.LOCK, { pinPage() }),
+    WIFI("Wi-Fi", Glyph.WIFI, { wifiPage() }),
+    WIFI_ADVANCED("Wi-Fi lanjutan", Glyph.SETTINGS, { wifiAdvancedPage() }),
+    WPS("WPS", Glyph.RESTART, { wpsPage() }),
+    MAC_FILTER("Filter MAC", Glyph.BLOCK, { macFilterPage() }),
+    ACCESS("Kontrol akses", Glyph.SHIELD, { accessPage() }),
+    ETHERNET("Ethernet", Glyph.DATA, { ethernetPage() }),
+    DHCP("DHCP & DNS", Glyph.GRID, { dhcpPage() }),
+    UPNP("UPnP", Glyph.UP, { upnpPage() }),
+    VPN("VPN", Glyph.LOCK, { vpnPage() });
+}

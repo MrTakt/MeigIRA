@@ -1,0 +1,293 @@
+package id.router.meig
+
+import android.app.Activity
+import android.app.AlertDialog
+import android.content.ActivityNotFoundException
+import android.content.Intent
+import android.net.Uri
+import android.content.Context
+import android.graphics.Color
+import android.graphics.Typeface
+import android.graphics.drawable.BitmapDrawable
+import android.graphics.drawable.GradientDrawable
+import android.os.Handler
+import android.os.Looper
+import android.text.InputType
+import android.text.SpannableString
+import android.text.Spanned
+import android.text.style.ImageSpan
+import android.view.Gravity
+import android.widget.ArrayAdapter
+import android.widget.Button
+import android.widget.EditText
+import android.widget.LinearLayout
+import android.widget.Spinner
+import android.widget.Switch
+import android.widget.TextView
+import android.widget.Toast
+import org.json.JSONObject
+import java.util.Locale
+import java.util.concurrent.Executors
+
+const val MATCH = LinearLayout.LayoutParams.MATCH_PARENT
+const val WRAP = LinearLayout.LayoutParams.WRAP_CONTENT
+
+const val APP_NAME = "MeigLink"
+const val CREATOR = "MrTakt"
+const val GITHUB_URL = "https://github.com/MrTakt"
+
+/** Komponen tampilan dan cara bicara dengan router yang dipakai semua halaman. */
+abstract class BaseActivity : Activity() {
+    companion object {
+        var router: RouterClient? = null // tetap masuk saat tema diganti
+    }
+
+    private val io = Executors.newSingleThreadExecutor()
+    val handler = Handler(Looper.getMainLooper())
+    lateinit var content: LinearLayout
+    var screenId = 0 // mencegah hasil lama tampil di halaman baru
+    private var saving = false
+
+    val prefs by lazy { getPreferences(Context.MODE_PRIVATE) }
+
+    override fun onDestroy() {
+        handler.removeCallbacksAndMessages(null)
+        io.shutdown()
+        super.onDestroy()
+    }
+
+    /** Jalankan permintaan di thread latar. Hasil diabaikan bila halaman sudah berganti. */
+    fun <T> request(
+        job: (RouterClient) -> T, client: RouterClient? = router,
+        failed: (String) -> Unit = { toast(it) }, finished: () -> Unit = {}, done: (T) -> Unit
+    ) {
+        val target = client ?: return
+        val started = screenId
+        io.execute {
+            val result = runCatching { job(target) }
+            runOnUiThread {
+                finished()
+                if (started == screenId && !isFinishing) {
+                    result.mapCatching { done(it) }.onFailure { failed(it.message ?: "Terjadi kesalahan") }
+                }
+            }
+        }
+    }
+
+    /** Memuat data halaman; bila gagal tampil pesan dan tombol coba lagi. */
+    fun <T> load(job: (RouterClient) -> T, show: (T) -> Unit) {
+        request(job, failed = { message ->
+            content.removeAllViews()
+            val c = card(content)
+            label(c, message, 14f, Palette.bad)
+            button(c, "Coba lagi", Palette.accent, Glyph.RESTART) {
+                content.removeAllViews()
+                label(content, "Memuat...", 14f, Palette.muted)
+                load(job, show)
+            }
+        }) {
+            content.removeAllViews()
+            show(it)
+        }
+    }
+
+    fun read(vararg keys: String, show: (JSONObject) -> Unit) = load({ it.get(*keys) }, show)
+
+    /** Konfirmasi, kirim perintah satu kali, lalu jalankan after. */
+    fun save(question: String, job: (RouterClient) -> Unit, after: () -> Unit = {}) {
+        confirm(question) {
+            if (saving) {
+                toast("Masih menyimpan...")
+            } else {
+                saving = true
+                request(job, finished = { saving = false }) {
+                    toast("Berhasil")
+                    after()
+                }
+            }
+        }
+    }
+
+    // ---------- Komponen ----------
+
+    fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
+
+    fun rounded(color: Int, radius: Int) = GradientDrawable().apply {
+        setColor(color)
+        cornerRadius = radius.toFloat()
+    }
+
+    fun column() = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+
+    fun card(parent: LinearLayout, color: Int = Palette.card): LinearLayout {
+        val c = column()
+        c.background = rounded(color, dp(20))
+        c.setPadding(dp(18), dp(14), dp(18), dp(14))
+        val lp = LinearLayout.LayoutParams(MATCH, WRAP)
+        lp.setMargins(0, 0, 0, dp(12))
+        parent.addView(c, lp)
+        return c
+    }
+
+    fun label(
+        parent: LinearLayout, value: String, size: Float, color: Int = Palette.text, bold: Boolean = false
+    ): TextView {
+        val t = TextView(this)
+        t.text = value
+        t.textSize = size
+        t.setTextColor(color)
+        if (bold) t.typeface = Typeface.DEFAULT_BOLD
+        t.setPadding(0, dp(3), 0, dp(3))
+        parent.addView(t)
+        return t
+    }
+
+    fun icon(parent: LinearLayout, glyph: Glyph, color: Int = Palette.accent, size: Int = 20) {
+        val lp = LinearLayout.LayoutParams(dp(size), dp(size))
+        lp.setMargins(0, 0, dp(12), 0)
+        parent.addView(IconView(this, glyph, color), lp)
+    }
+
+    fun heading(parent: LinearLayout, glyph: Glyph, value: String) {
+        val h = LinearLayout(this)
+        h.gravity = Gravity.CENTER_VERTICAL
+        icon(h, glyph)
+        label(h, value, 18f, bold = true)
+        parent.addView(h)
+    }
+
+    /** Baris "ikon, nama, nilai"; mengembalikan teks nilai agar bisa diperbarui. */
+    fun row(parent: LinearLayout, glyph: Glyph, name: String, value: String): TextView {
+        val r = LinearLayout(this)
+        r.setPadding(0, dp(6), 0, dp(6))
+        r.gravity = Gravity.CENTER_VERTICAL
+        icon(r, glyph)
+        val left = TextView(this)
+        left.text = name
+        left.setTextColor(Palette.muted)
+        r.addView(left, LinearLayout.LayoutParams(0, WRAP, 1f))
+        val right = TextView(this)
+        right.text = value
+        right.setTextColor(Palette.text)
+        right.setTextIsSelectable(true)
+        r.addView(right)
+        parent.addView(r)
+        return right
+    }
+
+    fun input(
+        parent: LinearLayout, name: String, value: String, secret: Boolean = false, number: Boolean = false
+    ): EditText {
+        label(parent, name, 13f, Palette.muted)
+        val e = EditText(this)
+        e.setSingleLine(true)
+        e.inputType = when {
+            number && secret -> InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_VARIATION_PASSWORD
+            number -> InputType.TYPE_CLASS_NUMBER
+            secret -> InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+            else -> InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+        }
+        e.setText(value)
+        e.setTextColor(Palette.text)
+        e.background = rounded(Palette.bg, dp(12))
+        e.setPadding(dp(14), dp(12), dp(14), dp(12))
+        val lp = LinearLayout.LayoutParams(MATCH, WRAP)
+        lp.setMargins(0, dp(2), 0, dp(10))
+        parent.addView(e, lp)
+        return e
+    }
+
+    /** Pilihan (nilai router ke nama). Mengembalikan fungsi pembaca nilai terpilih. */
+    fun choice(parent: LinearLayout, name: String, options: List<Pair<String, String>>, current: String): () -> String {
+        label(parent, name, 13f, Palette.muted)
+        val all = if (options.any { it.first == current }) options
+        else listOf(current to current.ifEmpty { "-" }) + options
+        val spinner = Spinner(this)
+        val adapter = ArrayAdapter(this, android.R.layout.simple_spinner_item, all.map { it.second })
+        adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item)
+        spinner.adapter = adapter
+        spinner.setSelection(all.indexOfFirst { it.first == current })
+        parent.addView(spinner, LinearLayout.LayoutParams(MATCH, dp(48)))
+        return { all[spinner.selectedItemPosition].first }
+    }
+
+    fun toggle(parent: LinearLayout, name: String, on: Boolean): Switch {
+        val s = Switch(this)
+        s.text = name
+        s.setTextColor(Palette.text)
+        s.isChecked = on
+        s.setPadding(0, dp(8), 0, dp(8))
+        parent.addView(s, LinearLayout.LayoutParams(MATCH, WRAP))
+        return s
+    }
+
+    fun button(
+        parent: LinearLayout, name: String, color: Int, glyph: Glyph? = null, click: () -> Unit
+    ): Button {
+        val filled = color == Palette.accent
+        val textColor = if (filled) Color.WHITE else color
+        val b = Button(this)
+        b.isAllCaps = false
+        b.setTextColor(textColor)
+        b.text = if (glyph == null) name else withIcon(name, glyph, textColor)
+        b.background = rounded(if (filled) color else Palette.bg, dp(14))
+        b.stateListAnimator = null
+        b.setOnClickListener { click() }
+        val lp = LinearLayout.LayoutParams(MATCH, dp(48))
+        lp.setMargins(0, dp(6), 0, dp(6))
+        parent.addView(b, lp)
+        return b
+    }
+
+    private fun withIcon(name: String, glyph: Glyph, color: Int): SpannableString {
+        val drawable = BitmapDrawable(resources, IconView.bitmap(glyph, color, dp(18)))
+        drawable.setBounds(0, 0, dp(18), dp(18))
+        return SpannableString("    $name").apply {
+            setSpan(ImageSpan(drawable), 0, 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        }
+    }
+
+    /** Nama pembuat dan tautan GitHub yang dibuka di browser. */
+    fun creator(parent: LinearLayout) {
+        label(parent, "Dibuat oleh $CREATOR", 13f, Palette.muted).gravity = Gravity.CENTER
+        val link = label(parent, GITHUB_URL.removePrefix("https://"), 14f, Palette.accent, true)
+        link.gravity = Gravity.CENTER
+        link.setPadding(0, dp(10), 0, dp(10))
+        link.setOnClickListener {
+            try {
+                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(GITHUB_URL)))
+            } catch (e: ActivityNotFoundException) {
+                toast("Tidak ada browser. Buka $GITHUB_URL")
+            }
+        }
+    }
+
+    fun toast(message: String) {
+        Toast.makeText(this, message, Toast.LENGTH_LONG).show()
+    }
+
+    fun confirm(message: String, yes: () -> Unit) {
+        AlertDialog.Builder(this).setMessage(message)
+            .setPositiveButton("Ya") { _, _ -> yes() }
+            .setNegativeButton("Batal", null)
+            .show()
+    }
+
+    fun size(bytes: Double): String {
+        val units = listOf("B", "KB", "MB", "GB", "TB")
+        var value = bytes
+        var i = 0
+        while (value >= 1024 && i < units.lastIndex) {
+            value /= 1024
+            i++
+        }
+        return String.format(Locale.US, "%.1f %s", value, units[i])
+    }
+
+    fun duration(seconds: Long): String {
+        if (seconds < 0) return "--"
+        val days = seconds / 86400
+        val clock = String.format(Locale.US, "%02d:%02d:%02d", seconds % 86400 / 3600, seconds % 3600 / 60, seconds % 60)
+        return if (days > 0) "$days hari $clock" else clock
+    }
+}
