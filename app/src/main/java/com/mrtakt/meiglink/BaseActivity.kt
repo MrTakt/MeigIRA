@@ -12,6 +12,7 @@ import android.graphics.Typeface
 import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.GradientDrawable
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.text.InputType
@@ -23,6 +24,7 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.Window
+import android.view.WindowManager
 import android.view.animation.DecelerateInterpolator
 import android.view.animation.OvershootInterpolator
 import android.widget.ArrayAdapter
@@ -47,7 +49,9 @@ const val WRAP = LinearLayout.LayoutParams.WRAP_CONTENT
 
 const val APP_NAME = "MeigLink"
 const val CREATOR = "Yuki"
-const val GITHUB_URL = "https://github.com/MrTakt/MeigIRA"
+const val REPO = "MrTakt/MeigIRA"
+const val GITHUB_URL = "https://github.com/$REPO"
+const val ONLY_FOR = "Hanya untuk router MeiG SRT838CX milik Internet Rakyat."
 
 /** Komponen tampilan dan cara bicara dengan router yang dipakai semua halaman. */
 abstract class BaseActivity : Activity() {
@@ -182,10 +186,19 @@ abstract class BaseActivity : Activity() {
 
     fun column() = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
 
+    /** Lapisan kaca: gradasi tembus pandang dengan garis tepi terang. */
+    fun glass(radius: Int = dp(24), from: Int = Palette.card, to: Int = Palette.cardEnd) =
+        GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(from, to)).apply {
+            cornerRadius = radius.toFloat()
+            setStroke(dp(1), Palette.border)
+        }
+
+    fun accentGlass(radius: Int = dp(24)) = glass(radius, 0xF20CA678.toInt(), 0xBF087F8C.toInt())
+
     fun card(parent: LinearLayout, color: Int = Palette.card): LinearLayout {
         val c = column()
-        c.background = rounded(color, dp(20))
-        c.setPadding(dp(18), dp(14), dp(18), dp(14))
+        c.background = if (color == Palette.accent) accentGlass() else glass()
+        c.setPadding(dp(18), dp(16), dp(18), dp(16))
         val lp = LinearLayout.LayoutParams(MATCH, WRAP)
         lp.setMargins(0, 0, 0, dp(12))
         parent.addView(c, lp)
@@ -211,11 +224,23 @@ abstract class BaseActivity : Activity() {
         parent.addView(IconView(this, glyph, color), lp)
     }
 
+    /** Ikon di dalam kotak kecil berwarna lembut. */
+    fun chip(parent: LinearLayout, glyph: Glyph, color: Int = Palette.accent) {
+        val box = column()
+        box.gravity = Gravity.CENTER
+        box.background = rounded((color and 0x00FFFFFF) or 0x26000000, dp(11))
+        box.addView(IconView(this, glyph, color), LinearLayout.LayoutParams(dp(18), dp(18)))
+        val lp = LinearLayout.LayoutParams(dp(34), dp(34))
+        lp.setMargins(0, 0, dp(10), 0)
+        parent.addView(box, lp)
+    }
+
     fun heading(parent: LinearLayout, glyph: Glyph, value: String) {
         val h = LinearLayout(this)
         h.gravity = Gravity.CENTER_VERTICAL
-        icon(h, glyph)
-        label(h, value, 18f, bold = true)
+        h.setPadding(0, 0, 0, dp(8))
+        chip(h, glyph)
+        label(h, value, 16f, bold = true)
         parent.addView(h)
     }
 
@@ -320,7 +345,7 @@ abstract class BaseActivity : Activity() {
         b.isAllCaps = false
         b.setTextColor(textColor)
         b.text = if (glyph == null) name else withIcon(name, glyph, textColor)
-        b.background = rounded(if (filled) color else Palette.bg, dp(14))
+        b.background = if (filled) accentGlass(dp(16)) else rounded(Palette.bg, dp(16))
         b.stateListAnimator = null
         pressable(b) { click() }
         val lp = LinearLayout.LayoutParams(MATCH, dp(48))
@@ -337,13 +362,15 @@ abstract class BaseActivity : Activity() {
         }
     }
 
-    fun openRepo() {
+    fun openLink(url: String) {
         try {
-            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(GITHUB_URL)))
+            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
         } catch (e: ActivityNotFoundException) {
-            toast("Tidak ada browser. Buka $GITHUB_URL")
+            toast("Tidak ada browser. Buka $url")
         }
     }
+
+    fun openRepo() = openLink(GITHUB_URL)
 
     // ---------- Animasi ----------
 
@@ -392,26 +419,26 @@ abstract class BaseActivity : Activity() {
     fun confirm(message: String, yes: () -> Unit) {
         fun starts(word: String) = message.startsWith(word)
         when {
-            starts("Restart") -> popup(Glyph.RESTART, Palette.bad, "Restart router", message, "Restart", yes)
-            starts("Buka blokir") -> popup(Glyph.CHECK, Palette.accent, "Buka blokir", message, "Buka blokir", yes)
-            starts("Blokir") -> popup(Glyph.BLOCK, Palette.bad, "Blokir perangkat", message, "Blokir", yes)
-            starts("Hapus") -> popup(Glyph.BLOCK, Palette.bad, "Hapus", message, "Hapus", yes)
-            starts("Simpan") -> popup(Glyph.CHECK, Palette.accent, "Simpan perubahan", message, "Simpan", yes)
-            else -> popup(Glyph.INFO, Palette.accent, "Konfirmasi", message, "Lanjutkan", yes)
+            starts("Restart") -> popup(Glyph.RESTART, Palette.bad, "Restart router", message, "Restart", yes = yes)
+            starts("Buka blokir") -> popup(Glyph.CHECK, Palette.accent, "Buka blokir", message, "Buka blokir", yes = yes)
+            starts("Blokir") -> popup(Glyph.BLOCK, Palette.bad, "Blokir perangkat", message, "Blokir", yes = yes)
+            starts("Hapus") -> popup(Glyph.BLOCK, Palette.bad, "Hapus", message, "Hapus", yes = yes)
+            starts("Simpan") -> popup(Glyph.CHECK, Palette.accent, "Simpan perubahan", message, "Simpan", yes = yes)
+            else -> popup(Glyph.INFO, Palette.accent, "Konfirmasi", message, "Lanjutkan", yes = yes)
         }
     }
 
     /** Kartu popup. Tanpa yesLabel hanya ada tombol Tutup. */
     fun popup(
         glyph: Glyph, color: Int, title: String, message: String,
-        yesLabel: String? = null, yes: () -> Unit = {}
+        yesLabel: String? = null, autoClose: Int = 0, yes: () -> Unit = {}
     ) {
         dialog?.dismiss()
         val d = Dialog(this)
         d.requestWindowFeature(Window.FEATURE_NO_TITLE)
 
         val box = column()
-        box.background = rounded(Palette.card, dp(28))
+        box.background = glass(dp(28), Palette.solid, Palette.solid)
         box.setPadding(dp(22), dp(24), dp(22), dp(16))
 
         val circle = column()
@@ -443,11 +470,34 @@ abstract class BaseActivity : Activity() {
         half(if (yesLabel == null) "Tutup" else "Batal", Palette.bg, Palette.text) {}
         if (yesLabel != null) half(yesLabel, color, color, yes)
         box.addView(buttons)
+        if (autoClose > 0) {
+            val countdown = label(box, "", 11f, Palette.muted)
+            countdown.gravity = Gravity.CENTER
+            var left = autoClose
+            val step = object : Runnable {
+                override fun run() {
+                    if (!d.isShowing) return
+                    if (left == 0) {
+                        d.dismiss()
+                        return
+                    }
+                    countdown.text = "Tertutup otomatis dalam $left detik"
+                    left--
+                    countdown.postDelayed(this, 1000)
+                }
+            }
+            countdown.post(step)
+        }
 
         val scroll = ScrollView(this)
         scroll.addView(box)
         d.setContentView(scroll)
         d.window?.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+        // di Android 12 ke atas, latar di belakang popup dibuat buram
+        if (Build.VERSION.SDK_INT >= 31) {
+            d.window?.addFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
+            d.window?.attributes = d.window?.attributes?.apply { blurBehindRadius = dp(18) }
+        }
         d.show()
         d.window?.setLayout((resources.displayMetrics.widthPixels * 0.86f).toInt(), WRAP)
         dialog = d

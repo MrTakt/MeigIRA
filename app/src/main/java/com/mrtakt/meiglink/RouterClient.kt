@@ -10,7 +10,7 @@ import javax.crypto.Mac
 import javax.crypto.spec.SecretKeySpec
 
 /** Komunikasi dengan web admin router. Panggil dari satu thread latar saja. */
-class RouterClient(host: String, private val user: String, private val password: String) {
+class RouterClient(val host: String, private val user: String, private val password: String) {
     private val base = "http://$host"
     private var token: String? = null
     private var cookie: String? = null
@@ -116,30 +116,46 @@ class RouterClient(host: String, private val user: String, private val password:
         if (res.optInt("retcode", -1) != 0) throw IOException("Router menolak perintah (${res.optInt("retcode", -1)})")
     }
 
-    /**
-     * Blokir atau buka blokir lewat daftar Kontrol akses, sama seperti halaman web-nya.
-     * Aturan berbentuk "nomor,mac,nama,block|unblock"; ada 32 tempat.
-     */
+    /** Aturan Kontrol akses: "nomor,mac,nama,block|unblock", 32 tempat. */
     @Synchronized
-    fun setBlocked(mac: String, name: String, block: Boolean) {
+    fun rules(): List<List<String>> {
         val keys = (0..31).map { "rt_fw_host_block_list_$it" }
         val data = get(*keys.toTypedArray())
-        val rules = keys.map { data.optString(it).split(",") }
-        val status = if (block) "block" else "unblock"
-        val found = rules.firstOrNull { it.size >= 4 && it[1].equals(mac, ignoreCase = true) }
-        val value = if (found != null) {
-            "${found[0]},${found[1]},${found[2]},$status"
+        return keys.map { data.optString(it).split(",") }
+    }
+
+    private fun change(type: String, value: String) = write(
+        "router_set_hosts_block_sta_params",
+        JSONObject().put("rt_obj_opt_type", type).put("rt_obj_value_info", value)
+    )
+
+    /** Blokir menambah atau mengubah aturan; buka blokir menghapus aturannya, lalu hasilnya diperiksa. */
+    @Synchronized
+    fun setBlocked(mac: String, name: String, block: Boolean) {
+        fun matches(rule: List<String>) = rule.size >= 4 && rule[1].equals(mac, ignoreCase = true)
+        val current = rules()
+        val found = current.firstOrNull { matches(it) }
+        if (block) {
+            if (found != null) {
+                change("modify", "${found[0]},${found[1]},${found[2]},block")
+            } else {
+                val last = current.indexOfLast { it.size >= 4 }
+                val slot = if (last < 31) last + 1 else current.indexOfFirst { it.size < 4 }
+                if (slot < 0) throw IOException("Daftar Kontrol akses penuh (32)")
+                val safe = name.ifBlank { "Perangkat" }.take(32).replace("&", "&amp;").replace(",", "&#39;")
+                change("add", "$slot,$mac,$safe,block")
+            }
         } else {
-            if (!block) throw IOException("Perangkat ini tidak ada di daftar Kontrol akses")
-            val last = rules.indexOfLast { it.size >= 4 }
-            val slot = if (last < 31) last + 1 else rules.indexOfFirst { it.size < 4 }
-            if (slot < 0) throw IOException("Daftar Kontrol akses penuh (32)")
-            val safe = name.ifBlank { "Perangkat" }.take(32).replace("&", "&amp;").replace(",", "&#39;")
-            "$slot,$mac,$safe,$status"
+            // nomor aturan bisa bergeser setelah dihapus, jadi dibaca ulang tiap kali
+            var rule = current.firstOrNull { matches(it) && it[3] == "block" }
+            var tries = 0
+            while (rule != null && tries++ < 4) {
+                change("del", rule[0])
+                rule = rules().firstOrNull { matches(it) && it[3] == "block" }
+            }
         }
-        write("router_set_hosts_block_sta_params", JSONObject()
-            .put("rt_obj_opt_type", if (found != null) "modify" else "add")
-            .put("rt_obj_value_info", value))
+        val blocked = rules().any { matches(it) && it[3] == "block" }
+        if (blocked != block) throw IOException("Router belum menerapkan perubahan. Cek menu Kontrol akses.")
     }
 
     fun get(vararg keys: String): JSONObject {

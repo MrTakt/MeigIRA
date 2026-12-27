@@ -4,6 +4,12 @@ import android.animation.ValueAnimator
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.ColorFilter
+import android.graphics.LinearGradient
+import android.graphics.PixelFormat
+import android.graphics.RadialGradient
+import android.graphics.Shader
+import android.graphics.drawable.Drawable
 import android.graphics.Paint
 import android.graphics.RectF
 import android.graphics.Typeface
@@ -12,26 +18,79 @@ import android.view.animation.DecelerateInterpolator
 import kotlin.math.max
 import kotlin.math.min
 
-/** Warna tema aplikasi. */
+/** Warna tema kaca (glassmorphism). card dan bg tembus pandang di atas latar bergradasi. */
 object Palette {
-    var bg = 0
-    var card = 0
+    var bgTop = 0
+    var bgBottom = 0
+    var card = 0      // lapisan kaca
+    var cardEnd = 0
+    var bg = 0        // bidang di dalam kaca: kolom isian, tombol biasa
+    var border = 0    // garis tepi kaca
+    var solid = 0     // popup, harus lebih pekat
     var text = 0
     var muted = 0
     var track = 0
     var accent = 0
+    var dark = false
     val good = 0xFF12B886.toInt()
     val warn = 0xFFF59F00.toInt()
     val bad = 0xFFE5484D.toInt()
+    val info = 0xFF4C6EF5.toInt()
 
     fun apply(dark: Boolean) {
-        bg = (if (dark) 0xFF0F1115 else 0xFFF5F6F8).toInt()
-        card = (if (dark) 0xFF1A1D23 else 0xFFFFFFFF).toInt()
-        text = (if (dark) 0xFFECEEF2 else 0xFF16181D).toInt()
-        muted = 0xFF8A909C.toInt()
-        track = (if (dark) 0xFF2A2E37 else 0xFFE9EBF0).toInt()
+        this.dark = dark
+        fun pick(night: Long, day: Long) = (if (dark) night else day).toInt()
+        bgTop = pick(0xFF08140F, 0xFFDFF5EC)
+        bgBottom = pick(0xFF0C1022, 0xFFE8ECFB)
+        card = pick(0x24FFFFFF, 0xD9FFFFFF)
+        cardEnd = pick(0x0DFFFFFF, 0x8CFFFFFF)
+        bg = pick(0x17FFFFFF, 0x12143D30)
+        border = pick(0x33FFFFFF, 0xE6FFFFFF)
+        solid = pick(0xF51B2229, 0xF7FFFFFF)
+        text = pick(0xFFEFF4F2, 0xFF10201B)
+        muted = pick(0xFF9DABB3, 0xFF5B6B72)
+        track = pick(0x26FFFFFF, 0x17143D30)
         accent = 0xFF0CA678.toInt()
     }
+}
+
+/** Latar bergradasi dengan pendar warna, supaya lapisan kaca terlihat. */
+class Backdrop : Drawable() {
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private var shaders: List<Shader> = emptyList()
+    private var drawnWidth = 0f
+    private var drawnHeight = 0f
+
+    override fun draw(canvas: Canvas) {
+        val w = bounds.width().toFloat()
+        val h = bounds.height().toFloat()
+        // gradasi hanya dibuat ulang bila ukuran layar berubah
+        if (w != drawnWidth || h != drawnHeight) {
+            drawnWidth = w
+            drawnHeight = h
+            fun glow(x: Float, y: Float, r: Float, color: Int): Shader {
+                val alpha = if (Palette.dark) 0x55000000 else 0x66000000
+                return RadialGradient(x, y, r, color or alpha, color, Shader.TileMode.CLAMP)
+            }
+            shaders = listOf(
+                LinearGradient(0f, 0f, 0f, h, Palette.bgTop, Palette.bgBottom, Shader.TileMode.CLAMP),
+                glow(w * 0.05f, h * 0.12f, w * 0.75f, 0x0020C997),
+                glow(w, h * 0.45f, w * 0.7f, 0x004C6EF5),
+                glow(w * 0.15f, h * 0.88f, w * 0.8f, 0x007950F2)
+            )
+        }
+        for (shader in shaders) {
+            paint.shader = shader
+            canvas.drawRect(0f, 0f, w, h, paint)
+        }
+    }
+
+    override fun setAlpha(alpha: Int) {}
+
+    override fun setColorFilter(colorFilter: ColorFilter?) {}
+
+    @Deprecated("Deprecated in Java")
+    override fun getOpacity() = PixelFormat.OPAQUE
 }
 
 /** Lingkaran statistik: progres 0..1 dengan nilai di tengah. */

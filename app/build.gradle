@@ -13,7 +13,7 @@ android {
         targetSdk 34
         // nomor versi naik otomatis pada tiap build di GitHub
         versionCode 100 + (System.getenv("GITHUB_RUN_NUMBER") ?: "0").toInteger()
-        versionName "6.3"
+        versionName "0.1.0"
     }
     signingConfigs {
         tetap {
@@ -26,7 +26,9 @@ android {
     }
     buildTypes {
         debug { if (keyFile.exists()) signingConfig signingConfigs.tetap }
+        release { if (keyFile.exists()) signingConfig signingConfigs.tetap }
     }
+    lint { checkReleaseBuilds false }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17

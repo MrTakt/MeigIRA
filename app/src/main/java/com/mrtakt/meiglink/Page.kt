@@ -12,7 +12,6 @@ enum class Page(val title: String, val glyph: Glyph, val show: MainActivity.() -
     CONNECTION("Info koneksi", Glyph.INFO, { connectionPage() }),
     MOBILE("Data seluler", Glyph.TOWER, { mobilePage() }),
     APN("Profil APN", Glyph.SIM, { apnPage() }),
-    PIN("PIN SIM", Glyph.LOCK, { pinPage() }),
     WIFI("Wi-Fi", Glyph.WIFI, { wifiPage() }),
     WIFI_ADVANCED("Wi-Fi lanjutan", Glyph.SETTINGS, { wifiAdvancedPage() }),
     WPS("WPS", Glyph.RESTART, { wpsPage() }),
@@ -23,5 +22,6 @@ enum class Page(val title: String, val glyph: Glyph, val show: MainActivity.() -
     UPNP("UPnP", Glyph.UP, { upnpPage() }),
     VPN("VPN", Glyph.LOCK, { vpnPage() }),
     SNTP("Waktu & NTP", Glyph.CLOCK, { sntpPage() }),
+    SPEEDTEST("Speedtest", Glyph.CHART, { speedtestPage() }),
     DEVICE_INFO("Info perangkat", Glyph.DEVICE, { deviceInfoPage() });
 }

@@ -36,6 +36,13 @@ class MainActivity : BaseActivity() {
     private var refreshIcon: View? = null
     private var pinging = false
 
+    private val deviceRefresh = object : Runnable {
+        override fun run() {
+            if (router != null && page == Page.DEVICES) refreshDevices()
+            handler.postDelayed(this, 8000)
+        }
+    }
+
     // memeriksa sambungan di halaman yang tidak menyegarkan sendiri
     private val heartbeat = object : Runnable {
         override fun run() {
@@ -115,8 +122,9 @@ class MainActivity : BaseActivity() {
         )
         Palette.apply(dark)
         super.onCreate(savedInstanceState)
-        window.statusBarColor = Palette.bg
-        window.navigationBarColor = Palette.card
+        window.setBackgroundDrawable(Backdrop())
+        window.statusBarColor = Palette.bgTop
+        window.navigationBarColor = Palette.bgBottom
         var flags = 0
         if (!dark) {
             flags = View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR
@@ -124,6 +132,7 @@ class MainActivity : BaseActivity() {
         }
         window.decorView.systemUiVisibility = flags
         if (router == null) showLogin(savedInstanceState == null) else open(page)
+        checkUpdateOnStart()
     }
 
     override fun onResume() {
@@ -131,12 +140,15 @@ class MainActivity : BaseActivity() {
         visible = true
         handler.removeCallbacks(heartbeat)
         handler.post(heartbeat)
+        handler.removeCallbacks(deviceRefresh)
+        handler.postDelayed(deviceRefresh, 8000)
         if (router != null && page == Page.HOME) startHome()
     }
 
     override fun onPause() {
         visible = false
         handler.removeCallbacks(heartbeat)
+        handler.removeCallbacks(deviceRefresh)
         handler.removeCallbacks(refresh)
         handler.removeCallbacks(tick)
         super.onPause()
@@ -161,7 +173,6 @@ class MainActivity : BaseActivity() {
         offline = false
         cache.clear()
         val scroll = ScrollView(this)
-        scroll.setBackgroundColor(Palette.bg)
         scroll.isFillViewport = true
         val l = column()
         l.gravity = Gravity.CENTER_VERTICAL
@@ -172,7 +183,10 @@ class MainActivity : BaseActivity() {
         label(l, APP_NAME, 30f, bold = true).gravity = Gravity.CENTER
         val subtitle = label(l, "Kelola router MeiG Anda", 14f, Palette.muted)
         subtitle.gravity = Gravity.CENTER
-        subtitle.setPadding(0, 0, 0, dp(20))
+        subtitle.setPadding(0, 0, 0, dp(12))
+        val only = label(l, ONLY_FOR, 12f, Palette.warn, true)
+        only.gravity = Gravity.CENTER
+        only.setPadding(0, 0, 0, dp(16))
         val c = card(l)
         val saved = SecretStore.load(prefs)
         val host = input(c, "Alamat router", prefs.getString("host", null) ?: "192.168.1.1")
@@ -205,6 +219,8 @@ class MainActivity : BaseActivity() {
                 offline = false
                 handler.removeCallbacks(heartbeat)
                 handler.post(heartbeat)
+                handler.removeCallbacks(deviceRefresh)
+                handler.postDelayed(deviceRefresh, 8000)
                 open(Page.HOME)
             }
         }
@@ -229,7 +245,6 @@ class MainActivity : BaseActivity() {
         handler.removeCallbacks(refresh)
         handler.removeCallbacks(tick)
         val root = column()
-        root.setBackgroundColor(Palette.bg)
         val scroll = ScrollView(this)
         val body = column()
         body.setPadding(dp(16), dp(16), dp(16), dp(8))
@@ -265,16 +280,20 @@ class MainActivity : BaseActivity() {
         root.addView(scroll, LinearLayout.LayoutParams(MATCH, 0, 1f))
         val notice = LinearLayout(this)
         notice.gravity = Gravity.CENTER
-        notice.setBackgroundColor(Palette.card)
+        notice.background = glass(dp(18), Palette.solid, Palette.solid)
         notice.setPadding(dp(12), dp(8), dp(12), dp(8))
         val wheel = ProgressBar(this)
         wheel.indeterminateTintList = ColorStateList.valueOf(Palette.warn)
         notice.addView(wheel, LinearLayout.LayoutParams(dp(18), dp(18)))
         label(notice, "   Menghubungkan ulang...", 13f, Palette.warn, true)
         banner = notice
-        root.addView(notice, LinearLayout.LayoutParams(MATCH, WRAP))
+        val noticeSize = LinearLayout.LayoutParams(MATCH, WRAP)
+        noticeSize.setMargins(dp(16), dp(4), dp(16), dp(4))
+        root.addView(notice, noticeSize)
         showBanner()
-        root.addView(navigation(if (target.inMenu) Page.MENU else target))
+        val navSize = LinearLayout.LayoutParams(MATCH, WRAP)
+        navSize.setMargins(dp(12), dp(4), dp(12), dp(10))
+        root.addView(navigation(if (target.inMenu) Page.MENU else target), navSize)
         setContentView(root)
         target.show.invoke(this)
         // halaman yang memuat data dianimasikan setelah datanya tiba
@@ -283,8 +302,8 @@ class MainActivity : BaseActivity() {
 
     private fun navigation(selected: Page): LinearLayout {
         val nav = LinearLayout(this)
-        nav.setBackgroundColor(Palette.card)
-        nav.elevation = dp(12).toFloat()
+        nav.background = glass(dp(28))
+        nav.setPadding(dp(6), 0, dp(6), 0)
         for (item in listOf(Page.HOME, Page.DEVICES, Page.MENU, Page.SETTINGS)) {
             val active = item == selected
             val color = if (active) Palette.accent else Palette.muted
@@ -311,9 +330,9 @@ class MainActivity : BaseActivity() {
     fun menuPage() {
         content.removeAllViews()
         val groups = listOf(
-            "Seluler" to listOf(Page.STATS, Page.LIMIT, Page.SIGNAL, Page.CONNECTION, Page.MOBILE, Page.APN, Page.PIN),
+            "Seluler" to listOf(Page.STATS, Page.LIMIT, Page.SIGNAL, Page.CONNECTION, Page.MOBILE, Page.APN),
             "Wi-Fi" to listOf(Page.WIFI, Page.WIFI_ADVANCED, Page.WPS, Page.MAC_FILTER),
-            "Jaringan" to listOf(Page.ACCESS, Page.ETHERNET, Page.DHCP, Page.UPNP, Page.VPN, Page.SNTP, Page.DEVICE_INFO)
+            "Jaringan" to listOf(Page.ACCESS, Page.ETHERNET, Page.DHCP, Page.UPNP, Page.VPN, Page.SNTP, Page.SPEEDTEST, Page.DEVICE_INFO)
         )
         for ((name, items) in groups) {
             val c = card(content)
@@ -344,42 +363,55 @@ class MainActivity : BaseActivity() {
 
     // ---------- Beranda ----------
 
-    /** Baris berisi beberapa kolom sama lebar. */
-    private fun columns(parent: LinearLayout, names: List<String>, size: Float = 15f): List<TextView> {
-        val r = LinearLayout(this)
-        val values = names.map { name ->
-            val box = column()
-            box.gravity = Gravity.CENTER_HORIZONTAL
-            label(box, name, 12f, Palette.muted).gravity = Gravity.CENTER
-            val value = label(box, "--", size, bold = true)
-            value.gravity = Gravity.CENTER
-            r.addView(box, LinearLayout.LayoutParams(0, WRAP, 1f))
-            value
-        }
-        parent.addView(r, LinearLayout.LayoutParams(MATCH, WRAP))
-        return values
+    /** Kolom "judul kecil, nilai besar"; mengembalikan teks nilai. */
+    private fun stat(parent: LinearLayout, name: String, size: Float, color: Int, muted: Int): TextView {
+        label(parent, name, 12f, muted).setPadding(0, dp(4), 0, 0)
+        val value = label(parent, "--", size, color, true)
+        value.setPadding(0, 0, 0, dp(4))
+        return value
+    }
+
+    /** Kartu kecil kecepatan, dua berdampingan. */
+    private fun speedCard(parent: LinearLayout, glyph: Glyph, name: String, color: Int, left: Boolean): TextView {
+        val c = column()
+        c.background = glass()
+        c.setPadding(dp(14), dp(14), dp(14), dp(10))
+        val top = LinearLayout(this)
+        top.gravity = Gravity.CENTER_VERTICAL
+        chip(top, glyph, color)
+        label(top, name, 13f, Palette.muted)
+        c.addView(top)
+        val value = label(c, "--", 20f, bold = true)
+        val lp = LinearLayout.LayoutParams(0, WRAP, 1f)
+        lp.setMargins(if (left) 0 else dp(6), 0, if (left) dp(6) else 0, dp(12))
+        parent.addView(c, lp)
+        return value
     }
 
     fun homePage() {
         content.removeAllViews()
-
-        val top = card(content, Palette.accent)
-        val operator = label(top, "Menghubungkan...", 22f, Color.WHITE, true)
-        val status = label(top, "", 13f, Color.WHITE)
-        val devices = label(top, "", 13f, Color.WHITE)
-        val loading = spinner(top, 28, Color.WHITE)
-        pressable(top) { open(Page.DEVICES) }
         val note = label(content, "", 12f, Palette.warn)
 
-        val signalCard = card(content)
-        heading(signalCard, Glyph.SIGNAL, "Sinyal")
+        // kartu utama: operator, status, dan kualitas sinyal
+        val top = card(content)
+        val head = LinearLayout(this)
+        head.gravity = Gravity.CENTER_VERTICAL
+        chip(head, Glyph.TOWER)
+        val names = column()
+        val operator = label(names, "Menghubungkan...", 22f, bold = true)
+        val status = label(names, "", 13f, Palette.muted)
+        head.addView(names, LinearLayout.LayoutParams(0, WRAP, 1f))
+        val loading = ProgressBar(this)
+        loading.indeterminateTintList = ColorStateList.valueOf(Palette.accent)
+        head.addView(loading, LinearLayout.LayoutParams(dp(24), dp(24)))
+        top.addView(head)
         val cells = listOf("RSRP (dBm)", "RSRQ (dB)", "SNR (dB)", "SINR (dB)")
         val signal = mutableListOf<SignalCell>()
         for (pair in cells.chunked(2)) {
             val r = LinearLayout(this)
             for (name in pair) {
                 val box = column()
-                box.background = rounded(Palette.bg, dp(14))
+                box.background = rounded(Palette.bg, dp(16))
                 box.setPadding(dp(12), dp(8), dp(12), dp(8))
                 label(box, name, 12f, Palette.muted)
                 val value = label(box, "--", 20f, bold = true)
@@ -391,37 +423,56 @@ class MainActivity : BaseActivity() {
                 lp.setMargins(dp(4), dp(4), dp(4), dp(4))
                 r.addView(box, lp)
             }
-            signalCard.addView(r)
+            top.addView(r)
         }
-        pressable(signalCard) { open(Page.SIGNAL) }
+        pressable(top) { open(Page.SIGNAL) }
+
+        // ringkasan: jumlah perangkat dan lama terhubung
+        val soft = 0xD9FFFFFF.toInt()
+        val strip = card(content, Palette.accent)
+        val summary = LinearLayout(this)
+        val left = column()
+        val right = column()
+        summary.addView(left, LinearLayout.LayoutParams(0, WRAP, 1f))
+        summary.addView(right, LinearLayout.LayoutParams(0, WRAP, 1.4f))
+        val devices = stat(left, "Perangkat", 20f, Color.WHITE, soft)
+        val connected = stat(right, "Terhubung jaringan", 20f, Color.WHITE, soft)
+        strip.addView(summary)
+        pressable(strip) { open(Page.DEVICES) }
+
+        // pemakaian data: lingkaran di kiri, angka di kanan
+        val data = card(content)
+        heading(data, Glyph.DATA, "Pemakaian data")
+        val body = LinearLayout(this)
+        body.gravity = Gravity.CENTER_VERTICAL
+        val usage = RingView(this, 0f, Palette.accent, "--", "Hari ini")
+        body.addView(usage, LinearLayout.LayoutParams(dp(148), dp(148)))
+        val numbers = column()
+        numbers.setPadding(dp(18), 0, 0, 0)
+        val today = stat(numbers, "Hari ini", 17f, Palette.text, Palette.muted)
+        val month = stat(numbers, "Bulan ini", 17f, Palette.text, Palette.muted)
+        val limit = stat(numbers, "Batas", 17f, Palette.text, Palette.muted)
+        body.addView(numbers, LinearLayout.LayoutParams(0, WRAP, 1f))
+        data.addView(body)
+        pressable(data) { open(Page.STATS) }
+
+        val speed = LinearLayout(this)
+        content.addView(speed, LinearLayout.LayoutParams(MATCH, WRAP))
+        val down = speedCard(speed, Glyph.DOWN, "Unduh", Palette.accent, true)
+        val up = speedCard(speed, Glyph.UP, "Unggah", Palette.info, false)
+        pressable(speed) { open(Page.SPEEDTEST) }
 
         val system = card(content)
         heading(system, Glyph.DEVICE, "Sistem router")
         val rings = LinearLayout(this)
         val cpu = RingView(this, 0f, Palette.accent, "--", "CPU")
         val ram = RingView(this, 0f, Palette.accent, "--", "RAM")
-        rings.addView(cpu, LinearLayout.LayoutParams(0, dp(128), 1f))
-        rings.addView(ram, LinearLayout.LayoutParams(0, dp(128), 1f))
+        rings.addView(cpu, LinearLayout.LayoutParams(0, dp(124), 1f))
+        rings.addView(ram, LinearLayout.LayoutParams(0, dp(124), 1f))
         system.addView(rings, LinearLayout.LayoutParams(MATCH, WRAP))
+        val uptime = row(system, Glyph.CLOCK, "Router aktif", "--")
+        val ip = row(system, Glyph.INFO, "IP WAN", "--")
         pressable(system) { open(Page.DEVICE_INFO) }
-
-        val data = card(content)
-        heading(data, Glyph.DATA, "Pemakaian data")
-        val usage = RingView(this, 0f, Palette.accent, "--", "Hari ini")
-        val ring = LinearLayout.LayoutParams(dp(170), dp(170))
-        ring.gravity = Gravity.CENTER_HORIZONTAL
-        ring.setMargins(0, dp(8), 0, dp(4))
-        data.addView(usage, ring)
-        val (today, month, limit) = columns(data, listOf("Hari ini", "Bulan ini", "Batas"))
-        pressable(data) { open(Page.STATS) }
-
-        val speed = card(content)
-        val (down, up) = columns(speed, listOf("\u2193 Unduh", "\u2191 Unggah"), 18f)
-
-        val time = card(content)
-        val connected = row(time, Glyph.TOWER, "Terhubung jaringan", "--")
-        val uptime = row(time, Glyph.CLOCK, "Router aktif", "--")
-        val ip = row(time, Glyph.INFO, "IP WAN", "--")
 
         home = HomeViews(operator, status, note, usage, today, month, limit, down, up, connected, uptime, signal, devices, ip, loading, cpu, ram)
         uptimeBase = -1
@@ -473,7 +524,7 @@ class MainActivity : BaseActivity() {
             silent = cache.containsKey("home"),
             finished = {
                 homeBusy = false
-                if (started == screenId && visible) handler.postDelayed(refresh, 3000)
+                if (started == screenId && visible) handler.postDelayed(refresh, 4000)
             }
         ) {
             cache["home"] = it
@@ -491,7 +542,7 @@ class MainActivity : BaseActivity() {
         val online = d.optString("dialup_dial_status") == "connected"
         val network = if (mode == "nr5g") "5G" else mode.uppercase(Locale.US)
         v.status.text = "${if (online) "\u25CF Terhubung" else "\u25CB Tidak terhubung"} \u00B7 $network"
-        v.devices.text = "${result.devices} perangkat tersambung"
+        v.devices.text = "${result.devices}"
 
         signalValues(d).forEachIndexed { i, s ->
             val cell = v.signal[i]

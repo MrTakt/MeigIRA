@@ -2,7 +2,7 @@ package com.mrtakt.meiglink
 
 import org.json.JSONObject
 
-// Data seluler, batas data, APN, dan PIN SIM
+// Data seluler, batas data, dan APN
 
 private val onOff = listOf("on" to "Aktif", "off" to "Mati")
 
@@ -138,39 +138,4 @@ private fun MainActivity.apnEditor(p: Profile?) {
         }
     }
     button(c, "Batal", Palette.text) { open(Page.APN) }
-}
-
-fun MainActivity.pinPage() {
-    read("mnet_sim_pin_protect", "mnet_sim_pin_rtimes") { d ->
-        val enabled = d.optString("mnet_sim_pin_protect") == "enable"
-        val c = card(content)
-        heading(c, Glyph.LOCK, "Kunci PIN SIM")
-        row(c, Glyph.LOCK, "Status", if (enabled) "Aktif" else "Mati")
-        row(c, Glyph.INFO, "Sisa percobaan", d.optString("mnet_sim_pin_rtimes"))
-        label(c, "Salah berulang kali akan mengunci SIM dan butuh kode PUK.", 13f, Palette.warn)
-        val pin = input(c, "PIN saat ini", "", secret = true, number = true)
-        fun valid(value: String) = value.length in 4..8 && value.all { it.isDigit() }
-        button(c, if (enabled) "Matikan kunci PIN" else "Aktifkan kunci PIN", Palette.accent) {
-            val code = pin.text.toString()
-            if (!valid(code)) toast("PIN 4-8 angka") else {
-                val body = JSONObject().put("mnet_sim_pin_protect", if (enabled) "disable" else "enable")
-                    .put("mnet_sim_pin", code)
-                save("Lanjutkan?", { it.write("mnet_sim_pin_protect_set", body) }) { open(Page.PIN) }
-            }
-        }
-        if (enabled) {
-            val new = input(c, "PIN baru", "", secret = true, number = true)
-            val again = input(c, "Ulangi PIN baru", "", secret = true, number = true)
-            button(c, "Ganti PIN", Palette.text) {
-                val old = pin.text.toString()
-                val value = new.text.toString()
-                if (!valid(old) || !valid(value) || value != again.text.toString()) {
-                    toast("Periksa PIN lama, PIN baru, dan ulangannya")
-                } else {
-                    val body = JSONObject().put("mnet_sim_opin", old).put("mnet_sim_npin", value)
-                    save("Ganti PIN SIM?", { it.write("mnet_sim_pin_modify", body) }) { open(Page.PIN) }
-                }
-            }
-        }
-    }
 }

@@ -3,7 +3,8 @@
 # 📶 MeigLink
 
 **Kelola router 5G MeiG SRT838CX langsung dari HP Android.**<br>
-Ringan, rapi, dan tanpa perlu membuka web admin di browser.
+Ringan, rapi, dan tanpa perlu membuka web admin di browser.<br>
+**Hanya untuk router MeiG SRT838CX milik Internet Rakyat.**
 
 [![Build APK](https://github.com/MrTakt/MeigIRA/actions/workflows/build.yml/badge.svg)](https://github.com/MrTakt/MeigIRA/actions/workflows/build.yml)
 ![Android](https://img.shields.io/badge/Android-7.0%2B-3DDC84?logo=android&logoColor=white)
@@ -18,7 +19,7 @@ Ringan, rapi, dan tanpa perlu membuka web admin di browser.
 
 | Beranda | Perangkat | Menu | Atur |
 |:---:|:---:|:---:|:---:|
-| <img src="docs/screenshots/beranda.png" width="200" alt="Beranda"> | <img src="docs/screenshots/perangkat.png" width="200" alt="Perangkat"> | <img src="docs/screenshots/menu.png" width="200" alt="Menu"> | <img src="docs/screenshots/atur.png" width="200" alt="Atur"> |
+| <img src="docs/screenshots/1-beranda.png" width="200" alt="Beranda"> | <img src="docs/screenshots/2-perangkat.png" width="200" alt="Perangkat"> | <img src="docs/screenshots/3-menu.png" width="200" alt="Menu"> | <img src="docs/screenshots/4-atur.png" width="200" alt="Atur"> |
 
 ## ✨ Fitur
 
@@ -39,7 +40,6 @@ Ringan, rapi, dan tanpa perlu membuka web admin di browser.
 | Info koneksi | IP, gateway, DNS, IPv6 |
 | Data seluler | Data, roaming, coba ulang APN |
 | Profil APN | Tambah, ubah, pakai, hapus |
-| PIN SIM | Aktifkan, matikan, ganti PIN |
 
 ### 📶 Wi-Fi
 - Nama, password, keamanan, dan sembunyikan SSID (2.4 GHz dan 5 GHz)
@@ -54,8 +54,13 @@ Ringan, rapi, dan tanpa perlu membuka web admin di browser.
 - Waktu & NTP
 - Info perangkat: nomor seri, IMEI, versi firmware, dan lainnya
 
+### ⚡ Speedtest
+- Ping, unduh, dan unggah memakai server Cloudflare
+- HP yang dipakai ditandai otomatis di daftar perangkat
+
 ### 🎨 Kenyamanan
-- Mode terang dan gelap
+- Tampilan glassmorphism, mode terang dan gelap
+- Cek pembaruan otomatis atau manual, unduh dan pasang dari aplikasi
 - Animasi halus dan popup konfirmasi
 - "Ingat password", terenkripsi dengan Android Keystore
 - Data terakhir tetap tampil saat berpindah halaman
@@ -72,16 +77,10 @@ Ringan, rapi, dan tanpa perlu membuka web admin di browser.
 
 Gagal terhubung? Matikan data seluler HP, lalu coba lagi.
 
-## 🛠️ Build APK
+## ⬇️ Unduh
 
-Build berjalan di GitHub Actions, jadi tidak perlu Android Studio.
+APK siap pasang ada di halaman [**Releases**](https://github.com/MrTakt/MeigIRA/releases/latest).
 
-1. Buka **Settings → Secrets and variables → Actions → New repository secret**.
-2. Buat secret `SIGNING_KEY` berisi keystore (PKCS12) dalam format base64.
-3. Buka **Actions → Build APK → Run workflow**.
-4. Unduh **MeigLink-apk** di bagian *Artifacts*.
-
-**Untuk fork:** buat keystore sendiri dengan alias `meiglink`, lalu sesuaikan password di `app/build.gradle`.
 
 ```bash
 keytool -genkeypair -keystore meiglink.p12 -storetype PKCS12 -alias meiglink -keyalg RSA -keysize 2048 -validity 10000
