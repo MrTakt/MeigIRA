@@ -21,5 +21,7 @@ enum class Page(val title: String, val glyph: Glyph, val show: MainActivity.() -
     ETHERNET("Ethernet", Glyph.DATA, { ethernetPage() }),
     DHCP("DHCP & DNS", Glyph.GRID, { dhcpPage() }),
     UPNP("UPnP", Glyph.UP, { upnpPage() }),
-    VPN("VPN", Glyph.LOCK, { vpnPage() });
+    VPN("VPN", Glyph.LOCK, { vpnPage() }),
+    SNTP("Waktu & NTP", Glyph.CLOCK, { sntpPage() }),
+    DEVICE_INFO("Info perangkat", Glyph.DEVICE, { deviceInfoPage() });
 }

@@ -1,6 +1,5 @@
 package com.mrtakt.meiglink
 
-import android.app.AlertDialog
 import android.graphics.Color
 import android.text.TextUtils
 import android.view.Gravity
@@ -62,7 +61,7 @@ fun limitBytes(d: JSONObject): Double {
 private class Devices(val hosts: JSONArray, val rssi: Map<String, Int>)
 
 fun MainActivity.devicesPage() {
-    load({ client ->
+    load(key = "devices", job = { client ->
         val hosts = client.read("router_get_hosts_info").getJSONObject("data").getJSONArray("rt_hosts_list")
         val rssi = HashMap<String, Int>()
         runCatching {
@@ -105,9 +104,8 @@ private fun MainActivity.deviceTile(parent: LinearLayout, h: JSONObject, rssi: I
     val color = if (blocked) Palette.accent else Palette.bad
     val action = if (blocked) "Buka blokir" else "Blokir"
     val block = iconButton(if (blocked) Glyph.CHECK else Glyph.BLOCK, "$action $name", color, soft(color)) {
-        val value = "$mac,${h.optString("rt_hosts_hostname").replace(",", " ")},${if (blocked) "allow" else "deny"}"
         save("$action $name? Jangan memblokir HP ini sendiri.", {
-            it.write("router_set_hosts_block_sta_params", JSONObject().put("rt_obj_value_info", value))
+            it.setBlocked(mac, h.optString("rt_hosts_hostname"), !blocked)
         }) { open(Page.DEVICES) }
     }
     top.addView(block, LinearLayout.LayoutParams(dp(40), dp(40)))
@@ -124,8 +122,7 @@ private fun MainActivity.deviceTile(parent: LinearLayout, h: JSONObject, rssi: I
         if (h.optString("rt_hosts_ssid").isNotEmpty()) lines.add("Jaringan: ${h.optString("rt_hosts_ssid")}")
         rssi?.let { lines.add("Sinyal: $it dBm") }
         if (h.has("rt_hosts_uptime")) lines.add("Terhubung: ${duration(h.optLong("rt_hosts_uptime"))}")
-        AlertDialog.Builder(this).setTitle(name).setMessage(lines.joinToString("\n"))
-            .setPositiveButton("Tutup", null).show()
+        popup(Glyph.DEVICE, if (blocked) Palette.bad else Palette.accent, name, lines.joinToString("\n"))
     }
     val lp = LinearLayout.LayoutParams(0, MATCH, 1f)
     lp.setMargins(dp(4), dp(4), dp(4), dp(4))
@@ -134,7 +131,7 @@ private fun MainActivity.deviceTile(parent: LinearLayout, h: JSONObject, rssi: I
 
 fun MainActivity.statsPage() {
     val keys = listOf("ntp_current_time", "statistics_data_used") + (0..30).map { "statistics_days_ago_$it" }
-    read(*keys.toTypedArray()) { renderStats(it) }
+    read(*keys.toTypedArray(), cacheKey = "stats") { renderStats(it) }
 }
 
 private fun MainActivity.renderStats(d: JSONObject) {
@@ -168,11 +165,18 @@ private fun MainActivity.renderStats(d: JSONObject) {
     button(content, "Atur batas data", Palette.accent, Glyph.DATA) { open(Page.LIMIT) }
 }
 
+private class Signal(val values: JSONObject, val carriers: JSONArray?)
+
 fun MainActivity.signalPage() {
-    read(
-        "mnet_sysmode", "mnet_rsrp", "mnet_rssi", "mnet_rsrq", "mnet_snr", "mnet_sinr", "mnet_wnw_pci",
-        "mnet_wnw_band", "mnet_wnw_cellid", "mnet_wnw_psband", "mnet_endc_rsrp", "mnet_endc_rsrq", "mnet_endc_snr"
-    ) { d ->
+    load(key = "signal", job = { client ->
+        val d = client.get(
+            "mnet_sysmode", "mnet_rsrp", "mnet_rssi", "mnet_rsrq", "mnet_snr", "mnet_sinr", "mnet_wnw_pci",
+            "mnet_wnw_band", "mnet_wnw_cellid", "mnet_wnw_psband", "mnet_endc_rsrp", "mnet_endc_rsrq", "mnet_endc_snr"
+        )
+        val ca = runCatching { client.read("mnet_get_ca_list").getJSONObject("data").getJSONArray("mnet_ca_list") }
+        Signal(d, ca.getOrNull())
+    }) { result ->
+        val d = result.values
         val nr = d.optString("mnet_sysmode") == "nr5g"
         // rumus mengikuti halaman "RF parameters" web admin
         fun value(key: String, scale: Double, offset: Double, unit: String): String {
@@ -205,7 +209,8 @@ fun MainActivity.signalPage() {
             row(cell, Glyph.SIGNAL, "SNR ENDC", value("mnet_endc_snr", 0.5, -23.5, "dB"))
         }
         // Carrier aggregation (gabungan band), rumus lebar pita sama dengan web
-        request({ it.read("mnet_get_ca_list").getJSONObject("data").getJSONArray("mnet_ca_list") }, failed = {}) { list ->
+        val list = result.carriers
+        if (list != null) {
             val ca = card(content)
             heading(ca, Glyph.TOWER, "Carrier aggregation")
             if (list.length() == 0) label(ca, "Tidak aktif saat ini", 13f, Palette.muted)
@@ -222,7 +227,7 @@ fun MainActivity.signalPage() {
 }
 
 fun MainActivity.connectionPage() {
-    read("rt_internet_mode", "rt_wwan_conn_info", "rt_eth_conn_info", "rt_ethernet_state_0") { d ->
+    read("rt_internet_mode", "rt_wwan_conn_info", "rt_eth_conn_info", "rt_ethernet_state_0", cacheKey = "connection") { d ->
         val names = listOf("Status", null, "MAC", "IP", "Subnet mask", "Gateway", "DNS 1", "DNS 2",
             "IPv6", "DNS IPv6 1", "DNS IPv6 2")
         for ((title, key) in listOf("Seluler" to "rt_wwan_conn_info", "Ethernet" to "rt_eth_conn_info")) {
@@ -279,7 +284,7 @@ fun MainActivity.settingsPage() {
     logo.setMargins(0, dp(6), 0, dp(4))
     about.addView(LogoView(this), logo)
     label(about, APP_NAME, 20f, bold = true).gravity = Gravity.CENTER
-    label(about, "Versi 6.0", 12f, Palette.muted).gravity = Gravity.CENTER
+    label(about, "Versi 6.3", 12f, Palette.muted).gravity = Gravity.CENTER
     label(about, "Dibuat oleh : $CREATOR\ndibantu oleh Claude", 14f).gravity = Gravity.CENTER
     button(about, "MrTakt/MeigIRA", Palette.text, Glyph.CODE) { openRepo() }
 }

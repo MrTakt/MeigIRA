@@ -1,14 +1,16 @@
 package com.mrtakt.meiglink
 
 import android.app.Activity
-import android.app.AlertDialog
+import android.app.Dialog
 import android.content.ActivityNotFoundException
 import android.content.Intent
+import android.content.res.ColorStateList
 import android.net.Uri
 import android.content.Context
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.BitmapDrawable
+import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.GradientDrawable
 import android.os.Handler
 import android.os.Looper
@@ -20,16 +22,23 @@ import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
+import android.view.Window
 import android.view.animation.DecelerateInterpolator
+import android.view.animation.OvershootInterpolator
 import android.widget.ArrayAdapter
 import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
+import android.widget.ProgressBar
+import android.widget.ScrollView
 import android.widget.Spinner
 import android.widget.Switch
 import android.widget.TextView
 import android.widget.Toast
 import org.json.JSONObject
+import java.net.SocketException
+import java.net.SocketTimeoutException
+import java.net.UnknownHostException
 import java.util.Locale
 import java.util.concurrent.Executors
 
@@ -44,6 +53,7 @@ const val GITHUB_URL = "https://github.com/MrTakt/MeigIRA"
 abstract class BaseActivity : Activity() {
     companion object {
         var router: RouterClient? = null // tetap masuk saat tema diganti
+        val cache = HashMap<String, Any>() // data terakhir tiap halaman
     }
 
     private val io = Executors.newSingleThreadExecutor()
@@ -55,48 +65,95 @@ abstract class BaseActivity : Activity() {
     val prefs by lazy { getPreferences(Context.MODE_PRIVATE) }
 
     override fun onDestroy() {
+        dialog?.dismiss()
         handler.removeCallbacksAndMessages(null)
         io.shutdown()
         super.onDestroy()
     }
 
+    private var working = 0
+
+    /** Dipanggil saat ada atau tidak ada proses memuat yang terlihat. */
+    open fun busy(active: Boolean) {}
+
+    /** Dipanggil sesuai berhasil tidaknya menghubungi router. */
+    open fun online(connected: Boolean) {}
+
+    /** Gagal karena jaringan (bukan penolakan dari router). */
+    fun isNetworkError(e: Throwable) =
+        e is SocketException || e is SocketTimeoutException || e is UnknownHostException
+
     /** Jalankan permintaan di thread latar. Hasil diabaikan bila halaman sudah berganti. */
     fun <T> request(
         job: (RouterClient) -> T, client: RouterClient? = router,
-        failed: (String) -> Unit = { toast(it) }, finished: () -> Unit = {}, done: (T) -> Unit
+        failed: (String) -> Unit = { toast(it) }, finished: () -> Unit = {}, silent: Boolean = false,
+        done: (T) -> Unit
     ) {
         val target = client ?: return
         val started = screenId
+        if (!silent && ++working == 1) busy(true)
         io.execute {
             val result = runCatching { job(target) }
             runOnUiThread {
+                if (!silent && --working == 0) busy(false)
                 finished()
+                if (!isFinishing && target === router) {
+                    val error = result.exceptionOrNull()
+                    if (error == null) online(true) else if (isNetworkError(error)) online(false)
+                }
                 if (started == screenId && !isFinishing) {
-                    result.mapCatching { done(it) }.onFailure { failed(it.message ?: "Terjadi kesalahan") }
+                    result.mapCatching { done(it) }.onFailure {
+                        failed(if (isNetworkError(it)) "Tidak dapat menghubungi router" else it.message ?: "Terjadi kesalahan")
+                    }
                 }
             }
         }
     }
 
-    /** Memuat data halaman; bila gagal tampil pesan dan tombol coba lagi. */
-    fun <T> load(job: (RouterClient) -> T, show: (T) -> Unit) {
-        request(job, failed = { message ->
+    /** Animasi ikon berputar. */
+    fun spinner(parent: LinearLayout, size: Int = 36, color: Int = Palette.accent): ProgressBar {
+        val bar = ProgressBar(this)
+        bar.indeterminateTintList = ColorStateList.valueOf(color)
+        val lp = LinearLayout.LayoutParams(dp(size), dp(size))
+        lp.gravity = Gravity.CENTER_HORIZONTAL
+        lp.setMargins(0, dp(8), 0, dp(8))
+        parent.addView(bar, lp)
+        return bar
+    }
+
+    /**
+     * Memuat data halaman. Dengan key, data terakhir langsung ditampilkan lalu diperbarui.
+     * Tanpa key (halaman berisi formulir) selalu memuat baru agar isian tidak tertimpa.
+     */
+    @Suppress("UNCHECKED_CAST")
+    fun <T : Any> load(job: (RouterClient) -> T, key: String? = null, show: (T) -> Unit) {
+        val old = key?.let { cache[it] } as T?
+        if (old != null) {
             content.removeAllViews()
-            val c = card(content)
-            label(c, message, 14f, Palette.bad)
-            button(c, "Coba lagi", Palette.accent, Glyph.RESTART) {
+            show(old)
+            animateIn(content)
+        }
+        request(job, failed = { message ->
+            if (old == null) {
                 content.removeAllViews()
-                label(content, "Memuat...", 14f, Palette.muted)
-                load(job, show)
+                val c = card(content)
+                label(c, message, 14f, Palette.bad)
+                button(c, "Coba lagi", Palette.accent, Glyph.RESTART) {
+                    content.removeAllViews()
+                    spinner(content)
+                    load(job, key, show)
+                }
             }
         }) {
+            if (key != null) cache[key] = it
             content.removeAllViews()
             show(it)
-            animateIn(content)
+            if (old == null) animateIn(content)
         }
     }
 
-    fun read(vararg keys: String, show: (JSONObject) -> Unit) = load({ it.get(*keys) }, show)
+    fun read(vararg keys: String, cacheKey: String? = null, show: (JSONObject) -> Unit) =
+        load({ it.get(*keys) }, cacheKey, show)
 
     /** Konfirmasi, kirim perintah satu kali, lalu jalankan after. */
     fun save(question: String, job: (RouterClient) -> Unit, after: () -> Unit = {}) {
@@ -106,6 +163,7 @@ abstract class BaseActivity : Activity() {
             } else {
                 saving = true
                 request(job, finished = { saving = false }) {
+                    cache.clear() // data lama sudah tidak berlaku
                     toast("Berhasil")
                     after()
                 }
@@ -198,7 +256,34 @@ abstract class BaseActivity : Activity() {
         e.setPadding(dp(14), dp(12), dp(14), dp(12))
         val lp = LinearLayout.LayoutParams(MATCH, WRAP)
         lp.setMargins(0, dp(2), 0, dp(10))
-        parent.addView(e, lp)
+        if (!secret) {
+            parent.addView(e, lp)
+            return e
+        }
+        val line = LinearLayout(this)
+        line.gravity = Gravity.CENTER_VERTICAL
+        line.addView(e, LinearLayout.LayoutParams(0, WRAP, 1f))
+        var shown = false
+        lateinit var eye: LinearLayout
+        eye = iconButton(Glyph.EYE, "Tampilkan password", Palette.muted, Palette.bg) {
+            shown = !shown
+            e.inputType = if (number) {
+                InputType.TYPE_CLASS_NUMBER or
+                    if (shown) InputType.TYPE_NUMBER_VARIATION_NORMAL else InputType.TYPE_NUMBER_VARIATION_PASSWORD
+            } else {
+                InputType.TYPE_CLASS_TEXT or
+                    if (shown) InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD else InputType.TYPE_TEXT_VARIATION_PASSWORD
+            }
+            e.setSelection(e.text.length)
+            eye.removeAllViews()
+            eye.addView(IconView(this, if (shown) Glyph.EYE_OFF else Glyph.EYE, Palette.accent),
+                LinearLayout.LayoutParams(dp(22), dp(22)))
+            eye.contentDescription = if (shown) "Sembunyikan password" else "Tampilkan password"
+        }
+        val eyeSize = LinearLayout.LayoutParams(dp(44), dp(44))
+        eyeSize.setMargins(dp(8), 0, 0, 0)
+        line.addView(eye, eyeSize)
+        parent.addView(line, lp)
         return e
     }
 
@@ -301,11 +386,78 @@ abstract class BaseActivity : Activity() {
         Toast.makeText(this, message, Toast.LENGTH_LONG).show()
     }
 
+    private var dialog: Dialog? = null
+
+    /** Popup konfirmasi; ikon, judul, dan warna mengikuti jenis tindakannya. */
     fun confirm(message: String, yes: () -> Unit) {
-        AlertDialog.Builder(this).setMessage(message)
-            .setPositiveButton("Ya") { _, _ -> yes() }
-            .setNegativeButton("Batal", null)
-            .show()
+        fun starts(word: String) = message.startsWith(word)
+        when {
+            starts("Restart") -> popup(Glyph.RESTART, Palette.bad, "Restart router", message, "Restart", yes)
+            starts("Buka blokir") -> popup(Glyph.CHECK, Palette.accent, "Buka blokir", message, "Buka blokir", yes)
+            starts("Blokir") -> popup(Glyph.BLOCK, Palette.bad, "Blokir perangkat", message, "Blokir", yes)
+            starts("Hapus") -> popup(Glyph.BLOCK, Palette.bad, "Hapus", message, "Hapus", yes)
+            starts("Simpan") -> popup(Glyph.CHECK, Palette.accent, "Simpan perubahan", message, "Simpan", yes)
+            else -> popup(Glyph.INFO, Palette.accent, "Konfirmasi", message, "Lanjutkan", yes)
+        }
+    }
+
+    /** Kartu popup. Tanpa yesLabel hanya ada tombol Tutup. */
+    fun popup(
+        glyph: Glyph, color: Int, title: String, message: String,
+        yesLabel: String? = null, yes: () -> Unit = {}
+    ) {
+        dialog?.dismiss()
+        val d = Dialog(this)
+        d.requestWindowFeature(Window.FEATURE_NO_TITLE)
+
+        val box = column()
+        box.background = rounded(Palette.card, dp(28))
+        box.setPadding(dp(22), dp(24), dp(22), dp(16))
+
+        val circle = column()
+        circle.gravity = Gravity.CENTER
+        circle.background = rounded((color and 0x00FFFFFF) or 0x22000000, dp(32))
+        circle.addView(IconView(this, glyph, color), LinearLayout.LayoutParams(dp(32), dp(32)))
+        val circleSize = LinearLayout.LayoutParams(dp(64), dp(64))
+        circleSize.gravity = Gravity.CENTER_HORIZONTAL
+        circleSize.setMargins(0, 0, 0, dp(12))
+        box.addView(circle, circleSize)
+
+        label(box, title, 19f, bold = true).gravity = Gravity.CENTER
+        val text = label(box, message, 14f, Palette.muted)
+        text.gravity = Gravity.CENTER
+        text.setPadding(0, dp(6), 0, dp(16))
+
+        val buttons = LinearLayout(this)
+        fun half(name: String, background: Int, textColor: Int, click: () -> Unit) {
+            val cell = column()
+            cell.setPadding(dp(4), 0, dp(4), 0)
+            val b = button(cell, name, textColor) {
+                d.dismiss()
+                click()
+            }
+            b.background = rounded(background, dp(16))
+            b.setTextColor(if (background == Palette.bg) textColor else Color.WHITE)
+            buttons.addView(cell, LinearLayout.LayoutParams(0, WRAP, 1f))
+        }
+        half(if (yesLabel == null) "Tutup" else "Batal", Palette.bg, Palette.text) {}
+        if (yesLabel != null) half(yesLabel, color, color, yes)
+        box.addView(buttons)
+
+        val scroll = ScrollView(this)
+        scroll.addView(box)
+        d.setContentView(scroll)
+        d.window?.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+        d.show()
+        d.window?.setLayout((resources.displayMetrics.widthPixels * 0.86f).toInt(), WRAP)
+        dialog = d
+
+        // muncul membesar dengan sedikit pantulan
+        box.scaleX = 0.8f
+        box.scaleY = 0.8f
+        box.alpha = 0f
+        box.animate().scaleX(1f).scaleY(1f).alpha(1f).setStartDelay(0).setDuration(260)
+            .setInterpolator(OvershootInterpolator()).start()
     }
 
     fun size(bytes: Double): String {
