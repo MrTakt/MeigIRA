@@ -19,7 +19,7 @@ Ringan, rapi, dan tanpa perlu membuka web admin di browser.<br>
 
 | Beranda | Perangkat | Menu | Atur |
 |:---:|:---:|:---:|:---:|
-| <img src="docs/screenshots/1-beranda.png" width="200" alt="Beranda"> | <img src="docs/screenshots/2-perangkat.png" width="200" alt="Perangkat"> | <img src="docs/screenshots/3-menu.png" width="200" alt="Menu"> | <img src="docs/screenshots/4-atur.png" width="200" alt="Atur"> |
+| <img src="docs/screenshots/beranda.jpg" width="200" alt="Beranda"> | <img src="docs/screenshots/perangkat.jpg" width="200" alt="Perangkat"> | <img src="docs/screenshots/menut.jpg" width="200" alt="Menu"> | <img src="docs/screenshots/atur.jpg" width="200" alt="Atur"> |
 
 ## ✨ Fitur
 
@@ -90,7 +90,6 @@ base64 -w0 meiglink.p12
 ## 🔒 Keamanan
 
 - Aplikasi berkomunikasi dengan router di jaringan lokal lewat **HTTP**, karena web admin router tidak memakai HTTPS. Gunakan hanya di Wi-Fi yang Anda percaya.
-- Jangan unggah file `.har`, keystore, atau `SIGNING_KEY` ke repositori.
 
 ## ⚠️ Catatan
 
