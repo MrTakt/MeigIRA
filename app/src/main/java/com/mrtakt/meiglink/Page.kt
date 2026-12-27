@@ -5,7 +5,7 @@ enum class Page(val title: String, val glyph: Glyph, val show: MainActivity.() -
     HOME("Beranda", Glyph.HOME, { homePage() }, false),
     DEVICES("Perangkat", Glyph.DEVICE, { devicesPage() }, false),
     MENU("Menu", Glyph.GRID, { menuPage() }, false),
-    SETTINGS("Atur", Glyph.SETTINGS, { settingsPage() }, false),
+    SETTINGS("Tentang", Glyph.INFO, { settingsPage() }, false),
     STATS("Statistik data", Glyph.CHART, { statsPage() }),
     LIMIT("Batas data", Glyph.DATA, { limitPage() }),
     SIGNAL("Detail sinyal", Glyph.SIGNAL, { signalPage() }),
@@ -23,5 +23,8 @@ enum class Page(val title: String, val glyph: Glyph, val show: MainActivity.() -
     VPN("VPN", Glyph.LOCK, { vpnPage() }),
     SNTP("Waktu & NTP", Glyph.CLOCK, { sntpPage() }),
     SPEEDTEST("Speedtest", Glyph.CHART, { speedtestPage() }),
+    FINDER("Cari sinyal", Glyph.TARGET, { finderPage() }),
+    WIFI_QR("QR Wi-Fi", Glyph.QR, { wifiQrPage() }),
+    PING("Ping", Glyph.PING, { pingPage() }),
     DEVICE_INFO("Info perangkat", Glyph.DEVICE, { deviceInfoPage() });
 }

@@ -27,7 +27,9 @@ class MainActivity : BaseActivity() {
         private var offline = false
     }
 
-    private var visible = false
+    var visible = false
+        private set
+    private var watching = false
     private var homeBusy = false
     private var home: HomeViews? = null
     var statDays = 7
@@ -40,6 +42,17 @@ class MainActivity : BaseActivity() {
         override fun run() {
             if (router != null && page == Page.DEVICES) refreshDevices()
             handler.postDelayed(this, 8000)
+        }
+    }
+
+    // memeriksa apakah ada perangkat baru selama aplikasi terbuka
+    private val watcher = object : Runnable {
+        override fun run() {
+            if (router != null && !watching) {
+                watching = true
+                watchNewDevices { watching = false }
+            }
+            handler.postDelayed(this, 15000)
         }
     }
 
@@ -142,6 +155,8 @@ class MainActivity : BaseActivity() {
         handler.post(heartbeat)
         handler.removeCallbacks(deviceRefresh)
         handler.postDelayed(deviceRefresh, 8000)
+        handler.removeCallbacks(watcher)
+        handler.postDelayed(watcher, 3000)
         if (router != null && page == Page.HOME) startHome()
     }
 
@@ -149,6 +164,7 @@ class MainActivity : BaseActivity() {
         visible = false
         handler.removeCallbacks(heartbeat)
         handler.removeCallbacks(deviceRefresh)
+        handler.removeCallbacks(watcher)
         handler.removeCallbacks(refresh)
         handler.removeCallbacks(tick)
         super.onPause()
@@ -330,9 +346,9 @@ class MainActivity : BaseActivity() {
     fun menuPage() {
         content.removeAllViews()
         val groups = listOf(
-            "Seluler" to listOf(Page.STATS, Page.LIMIT, Page.SIGNAL, Page.CONNECTION, Page.MOBILE, Page.APN),
-            "Wi-Fi" to listOf(Page.WIFI, Page.WIFI_ADVANCED, Page.WPS, Page.MAC_FILTER),
-            "Jaringan" to listOf(Page.ACCESS, Page.ETHERNET, Page.DHCP, Page.UPNP, Page.VPN, Page.SNTP, Page.SPEEDTEST, Page.DEVICE_INFO)
+            "Seluler" to listOf(Page.STATS, Page.LIMIT, Page.SIGNAL, Page.CONNECTION, Page.MOBILE, Page.APN, Page.FINDER),
+            "Wi-Fi" to listOf(Page.WIFI, Page.WIFI_ADVANCED, Page.WPS, Page.MAC_FILTER, Page.WIFI_QR),
+            "Jaringan" to listOf(Page.ACCESS, Page.ETHERNET, Page.DHCP, Page.UPNP, Page.VPN, Page.SNTP, Page.SPEEDTEST, Page.PING, Page.DEVICE_INFO)
         )
         for ((name, items) in groups) {
             val c = card(content)
@@ -359,6 +375,37 @@ class MainActivity : BaseActivity() {
                 c.addView(r)
             }
         }
+        menuFooter()
+    }
+
+    /** Mode tampilan, restart, dan keluar di bagian paling bawah Menu. */
+    private fun menuFooter() {
+        val theme = card(content)
+        val line = LinearLayout(this)
+        line.gravity = Gravity.CENTER_VERTICAL
+        val dark = prefs.getBoolean("dark", false)
+        val title = label(line, if (dark) "Mode gelap" else "Mode terang", 16f, bold = true)
+        title.layoutParams = LinearLayout.LayoutParams(0, WRAP, 1f)
+        for ((night, glyph) in listOf(false to Glyph.SUN, true to Glyph.MOON)) {
+            val active = night == dark
+            val b = iconButton(glyph, if (night) "Mode gelap" else "Mode terang",
+                if (active) Color.WHITE else Palette.muted, if (active) Palette.accent else Palette.bg) {
+                if (!active) {
+                    prefs.edit().putBoolean("dark", night).apply()
+                    recreate()
+                }
+            }
+            val lp = LinearLayout.LayoutParams(dp(44), dp(44))
+            lp.setMargins(dp(8), 0, 0, 0)
+            line.addView(b, lp)
+        }
+        theme.addView(line)
+
+        val c = card(content)
+        button(c, "Restart router", Palette.bad, Glyph.RESTART) {
+            save("Restart router sekarang? Pengaturan tidak dihapus.", { it.write("reboot") })
+        }
+        button(c, "Keluar", Palette.text, Glyph.LOGOUT) { logout() }
     }
 
     // ---------- Beranda ----------

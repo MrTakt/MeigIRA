@@ -3,6 +3,7 @@ package com.mrtakt.meiglink
 import android.animation.ValueAnimator
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.ColorFilter
 import android.graphics.LinearGradient
@@ -179,31 +180,20 @@ class RingView(
     }
 }
 
-/** Logo MeigLink: kotak hijau dengan pancaran sinyal dan dua titik tersambung. */
+/** Logo MeigLink dari res/drawable-nodpi/logo.png. */
 class LogoView(context: Context) : View(context) {
-    private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+    private val logo = BitmapFactory.decodeResource(context.resources, R.drawable.logo)
 
     init {
         contentDescription = "Logo MeigLink"
     }
 
     override fun onDraw(canvas: Canvas) {
-        val s = min(width, height) / 100f
-        canvas.translate((width - 100 * s) / 2, (height - 100 * s) / 2)
-        canvas.scale(s, s)
-        paint.style = Paint.Style.FILL
-        paint.color = Palette.accent
-        canvas.drawRoundRect(RectF(0f, 0f, 100f, 100f), 28f, 28f, paint)
-        paint.color = 0xFFFFFFFF.toInt()
-        paint.style = Paint.Style.STROKE
-        paint.strokeWidth = 7f
-        paint.strokeCap = Paint.Cap.ROUND
-        canvas.drawArc(RectF(18f, 22f, 82f, 86f), 225f, 90f, false, paint)
-        canvas.drawArc(RectF(31f, 36f, 69f, 74f), 225f, 90f, false, paint)
-        canvas.drawLine(36f, 72f, 64f, 72f, paint)
-        paint.style = Paint.Style.FILL
-        canvas.drawCircle(33f, 72f, 7f, paint)
-        canvas.drawCircle(67f, 72f, 7f, paint)
+        val side = min(width, height).toFloat()
+        val left = (width - side) / 2
+        val top = (height - side) / 2
+        canvas.drawBitmap(logo, null, RectF(left, top, left + side, top + side), paint)
     }
 }
 
@@ -234,7 +224,7 @@ class BarsView(context: Context, private val values: DoubleArray) : View(context
 enum class Glyph {
     HOME, DEVICE, WIFI, SETTINGS, CHART, DOWN, UP, DATA, SIGNAL, TOWER, CLOCK, CALENDAR, RESTART, LOGOUT, BLOCK, CHECK,
     BACK, GRID, LOCK, INFO, SIM, SHIELD, PLUS,
-    SUN, MOON, CODE, EYE, EYE_OFF
+    SUN, MOON, CODE, EYE, EYE_OFF, PING, TARGET, QR
 }
 
 /** Ikon garis yang dipakai di seluruh aplikasi, digambar pada bidang 24 x 24. */
@@ -389,6 +379,21 @@ class IconView(context: Context, private val glyph: Glyph, private val color: In
                     arc(2f, -2f, 22f, 18f, 37f, 106f)
                     c.drawCircle(12f, 12f, 3f, p)
                     if (glyph == Glyph.EYE_OFF) line(4f, 4f, 20f, 20f)
+                }
+                Glyph.PING -> line(2f, 13f, 6f, 13f, 9f, 5f, 14f, 20f, 17f, 11f, 22f, 11f)
+                Glyph.TARGET -> {
+                    c.drawCircle(12f, 12f, 8f, p)
+                    c.drawCircle(12f, 12f, 3f, p)
+                    line(12f, 1f, 12f, 4f)
+                    line(12f, 20f, 12f, 23f)
+                    line(1f, 12f, 4f, 12f)
+                    line(20f, 12f, 23f, 12f)
+                }
+                Glyph.QR -> {
+                    for ((x, y) in listOf(3f to 3f, 15f to 3f, 3f to 15f))
+                        c.drawRoundRect(RectF(x, y, x + 6, y + 6), 1f, 1f, p)
+                    line(15f, 15f, 15f, 18f)
+                    line(18f, 21f, 21f, 21f, 21f, 15f)
                 }
                 Glyph.PLUS -> {
                     line(12f, 5f, 12f, 19f)
