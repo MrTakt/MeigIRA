@@ -1,5 +1,10 @@
 package com.mrtakt.meiglink
 
+import android.view.ViewGroup
+import android.widget.FrameLayout
+import android.content.pm.PackageManager
+import android.content.Intent
+import android.Manifest
 import android.animation.ObjectAnimator
 import android.animation.ValueAnimator
 import android.content.res.ColorStateList
@@ -25,6 +30,9 @@ class MainActivity : BaseActivity() {
     companion object {
         private var page = Page.HOME
         private var offline = false
+        var foreground = false // aplikasi sedang terlihat
+            private set
+        private var askedNotice = false
     }
 
     var visible = false
@@ -96,7 +104,6 @@ class MainActivity : BaseActivity() {
         val view = banner ?: return
         view.visibility = if (offline) View.VISIBLE else View.GONE
         if (offline) {
-            view.translationY = dp(40).toFloat()
             view.alpha = 0f
             view.animate().translationY(0f).alpha(1f).setStartDelay(0).setDuration(250).start()
         }
@@ -121,7 +128,7 @@ class MainActivity : BaseActivity() {
     private class SignalCell(val value: TextView, val bar: ProgressBar)
 
     private class HomeViews(
-        val operator: TextView, val status: TextView, val note: TextView, val usage: RingView,
+        val operator: TextView, val status: TextView, val usage: RingView,
         val today: TextView, val month: TextView, val limit: TextView, val down: TextView, val up: TextView,
         val connected: TextView, val uptime: TextView, val signal: List<SignalCell>, val devices: TextView,
         val ip: TextView, val loading: View, val cpu: RingView, val ram: RingView
@@ -151,6 +158,8 @@ class MainActivity : BaseActivity() {
     override fun onResume() {
         super.onResume()
         visible = true
+        foreground = true
+        syncMonitor()
         handler.removeCallbacks(heartbeat)
         handler.post(heartbeat)
         handler.removeCallbacks(deviceRefresh)
@@ -162,6 +171,7 @@ class MainActivity : BaseActivity() {
 
     override fun onPause() {
         visible = false
+        foreground = false
         handler.removeCallbacks(heartbeat)
         handler.removeCallbacks(deviceRefresh)
         handler.removeCallbacks(watcher)
@@ -238,6 +248,7 @@ class MainActivity : BaseActivity() {
                 handler.removeCallbacks(deviceRefresh)
                 handler.postDelayed(deviceRefresh, 8000)
                 open(Page.HOME)
+                syncMonitor()
             }
         }
         enter = button(c, "Masuk", Palette.accent) { signIn() }
@@ -247,8 +258,33 @@ class MainActivity : BaseActivity() {
         if (auto && saved != null) signIn()
     }
 
+    /** Nyalakan atau matikan pemantauan latar belakang sesuai pengaturan. */
+    fun syncMonitor() {
+        val service = Intent(this, MonitorService::class.java)
+        if (router == null || !prefs.getBoolean(NOTIFY, true)) {
+            stopService(service)
+            return
+        }
+        if (Build.VERSION.SDK_INT >= 33 && !askedNotice &&
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            askedNotice = true
+            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1)
+        }
+        runCatching {
+            if (Build.VERSION.SDK_INT >= 26) startForegroundService(service) else startService(service)
+        }
+    }
+
+    /** Dibuka dari notifikasi perangkat baru. */
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        if (intent.getBooleanExtra(EXTRA_DEVICES, false) && router != null) open(Page.DEVICES)
+    }
+
     fun logout() {
         router = null
+        stopService(Intent(this, MonitorService::class.java))
         page = Page.HOME
         showLogin(false)
     }
@@ -260,7 +296,7 @@ class MainActivity : BaseActivity() {
         home = null
         handler.removeCallbacks(refresh)
         handler.removeCallbacks(tick)
-        val root = column()
+        val root = FrameLayout(this)
         val scroll = ScrollView(this)
         val body = column()
         body.setPadding(dp(16), dp(16), dp(16), dp(8))
@@ -293,23 +329,51 @@ class MainActivity : BaseActivity() {
         spinner(content)
         body.addView(content)
         scroll.addView(body)
-        root.addView(scroll, LinearLayout.LayoutParams(MATCH, 0, 1f))
-        val notice = LinearLayout(this)
-        notice.gravity = Gravity.CENTER
-        notice.background = glass(dp(18), Palette.solid, Palette.solid)
-        notice.setPadding(dp(12), dp(8), dp(12), dp(8))
+        // isi bergulir sampai ke bawah navigasi, sehingga terlihat buram di belakangnya
+        scroll.clipToPadding = false
+        scroll.setPadding(0, 0, 0, dp(78))
+        root.addView(scroll, FrameLayout.LayoutParams(MATCH, MATCH))
+
+        // tirai saat terputus; tidak dipakai di halaman yang tetap berguna tanpa router
+        val cover = FrameLayout(this)
+        val veil = Frost(this, scroll, if (Palette.dark) 0x66000000 else 0x33FFFFFF, 0f)
+        cover.addView(veil, FrameLayout.LayoutParams(MATCH, MATCH))
+        cover.isClickable = true
+        val box = column()
+        box.gravity = Gravity.CENTER_HORIZONTAL
+        box.background = glass(dp(28), Palette.solid, Palette.solid)
+        box.setPadding(dp(24), dp(22), dp(24), dp(14))
         val wheel = ProgressBar(this)
-        wheel.indeterminateTintList = ColorStateList.valueOf(Palette.warn)
-        notice.addView(wheel, LinearLayout.LayoutParams(dp(18), dp(18)))
-        label(notice, "   Menghubungkan ulang...", 13f, Palette.warn, true)
-        banner = notice
-        val noticeSize = LinearLayout.LayoutParams(MATCH, WRAP)
-        noticeSize.setMargins(dp(16), dp(4), dp(16), dp(4))
-        root.addView(notice, noticeSize)
+        wheel.indeterminateTintList = ColorStateList.valueOf(Palette.accent)
+        box.addView(wheel, LinearLayout.LayoutParams(dp(40), dp(40)))
+        label(box, "Menghubungkan ulang...", 17f, bold = true).gravity = Gravity.CENTER
+        label(box, "Pastikan HP tersambung ke Wi-Fi router.", 13f, Palette.muted).gravity = Gravity.CENTER
+        button(box, "Keluar", Palette.text, Glyph.LOGOUT) { logout() }
+        val boxSize = FrameLayout.LayoutParams(dp(280), WRAP)
+        boxSize.gravity = Gravity.CENTER
+        boxSize.bottomMargin = dp(39)
+        cover.addView(box, boxSize)
+        banner = if (target in listOf(Page.PING, Page.SPEEDTEST, Page.SETTINGS)) null else cover
+        root.addView(cover, FrameLayout.LayoutParams(MATCH, MATCH))
+        cover.visibility = View.GONE
+
+        val bar = FrameLayout(this)
+        val frost = Frost(this, scroll, if (Palette.dark) 0x80121C20.toInt() else 0x80FFFFFF.toInt(), dp(28).toFloat())
+        bar.addView(frost, FrameLayout.LayoutParams(MATCH, dp(64)))
+        bar.addView(navigation(if (target.inMenu) Page.MENU else target), FrameLayout.LayoutParams(MATCH, dp(64)))
+        val barSize = FrameLayout.LayoutParams(MATCH, dp(64))
+        barSize.gravity = Gravity.BOTTOM
+        barSize.setMargins(dp(12), 0, dp(12), dp(10))
+        root.addView(bar, barSize)
+        // gambar ulang buramnya saat isi digulir atau berubah
+        val redraw = {
+            frost.invalidate()
+            if (cover.visibility == View.VISIBLE) veil.invalidate()
+        }
+        scroll.viewTreeObserver.addOnScrollChangedListener { redraw() }
+        content.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> redraw() }
+        frost.postDelayed({ redraw() }, 700)
         showBanner()
-        val navSize = LinearLayout.LayoutParams(MATCH, WRAP)
-        navSize.setMargins(dp(12), dp(4), dp(12), dp(10))
-        root.addView(navigation(if (target.inMenu) Page.MENU else target), navSize)
         setContentView(root)
         target.show.invoke(this)
         // halaman yang memuat data dianimasikan setelah datanya tiba
@@ -318,7 +382,7 @@ class MainActivity : BaseActivity() {
 
     private fun navigation(selected: Page): LinearLayout {
         val nav = LinearLayout(this)
-        nav.background = glass(dp(28))
+        nav.background = glass(dp(28), 0x14FFFFFF, 0x08FFFFFF)
         nav.setPadding(dp(6), 0, dp(6), 0)
         for (item in listOf(Page.HOME, Page.DEVICES, Page.MENU, Page.SETTINGS)) {
             val active = item == selected
@@ -437,8 +501,6 @@ class MainActivity : BaseActivity() {
 
     fun homePage() {
         content.removeAllViews()
-        val note = label(content, "", 12f, Palette.warn)
-
         // kartu utama: operator, status, dan kualitas sinyal
         val top = card(content)
         val head = LinearLayout(this)
@@ -474,18 +536,17 @@ class MainActivity : BaseActivity() {
         }
         pressable(top) { open(Page.SIGNAL) }
 
-        // ringkasan: jumlah perangkat dan lama terhubung
-        val soft = 0xD9FFFFFF.toInt()
-        val strip = card(content, Palette.accent)
-        val summary = LinearLayout(this)
-        val left = column()
-        val right = column()
-        summary.addView(left, LinearLayout.LayoutParams(0, WRAP, 1f))
-        summary.addView(right, LinearLayout.LayoutParams(0, WRAP, 1.4f))
-        val devices = stat(left, "Perangkat", 20f, Color.WHITE, soft)
-        val connected = stat(right, "Terhubung jaringan", 20f, Color.WHITE, soft)
-        strip.addView(summary)
-        pressable(strip) { open(Page.DEVICES) }
+        val system = card(content)
+        heading(system, Glyph.DEVICE, "Sistem router")
+        val rings = LinearLayout(this)
+        val cpu = RingView(this, 0f, Palette.accent, "--", "CPU")
+        val ram = RingView(this, 0f, Palette.accent, "--", "RAM")
+        rings.addView(cpu, LinearLayout.LayoutParams(0, dp(124), 1f))
+        rings.addView(ram, LinearLayout.LayoutParams(0, dp(124), 1f))
+        system.addView(rings, LinearLayout.LayoutParams(MATCH, WRAP))
+        val uptime = row(system, Glyph.CLOCK, "Router aktif", "--")
+        val ip = row(system, Glyph.INFO, "IP WAN", "--")
+        pressable(system) { open(Page.DEVICE_INFO) }
 
         // pemakaian data: lingkaran di kiri, angka di kanan
         val data = card(content)
@@ -509,19 +570,20 @@ class MainActivity : BaseActivity() {
         val up = speedCard(speed, Glyph.UP, "Unggah", Palette.info, false)
         pressable(speed) { open(Page.SPEEDTEST) }
 
-        val system = card(content)
-        heading(system, Glyph.DEVICE, "Sistem router")
-        val rings = LinearLayout(this)
-        val cpu = RingView(this, 0f, Palette.accent, "--", "CPU")
-        val ram = RingView(this, 0f, Palette.accent, "--", "RAM")
-        rings.addView(cpu, LinearLayout.LayoutParams(0, dp(124), 1f))
-        rings.addView(ram, LinearLayout.LayoutParams(0, dp(124), 1f))
-        system.addView(rings, LinearLayout.LayoutParams(MATCH, WRAP))
-        val uptime = row(system, Glyph.CLOCK, "Router aktif", "--")
-        val ip = row(system, Glyph.INFO, "IP WAN", "--")
-        pressable(system) { open(Page.DEVICE_INFO) }
+        // ringkasan: jumlah perangkat dan lama terhubung
+        val soft = 0xD9FFFFFF.toInt()
+        val strip = card(content, Palette.accent)
+        val summary = LinearLayout(this)
+        val left = column()
+        val right = column()
+        summary.addView(left, LinearLayout.LayoutParams(0, WRAP, 1f))
+        summary.addView(right, LinearLayout.LayoutParams(0, WRAP, 1.4f))
+        val devices = stat(left, "Perangkat", 20f, Color.WHITE, soft)
+        val connected = stat(right, "Terhubung jaringan", 20f, Color.WHITE, soft)
+        strip.addView(summary)
+        pressable(strip) { open(Page.DEVICES) }
 
-        home = HomeViews(operator, status, note, usage, today, month, limit, down, up, connected, uptime, signal, devices, ip, loading, cpu, ram)
+        home = HomeViews(operator, status, usage, today, month, limit, down, up, connected, uptime, signal, devices, ip, loading, cpu, ram)
         uptimeBase = -1
         connectedBase = -1
         // tampilkan data terakhir sambil menunggu yang baru
@@ -565,8 +627,11 @@ class MainActivity : BaseActivity() {
                 HomeData(data, time, hosts.length(), state)
             },
             failed = {
-                home?.loading?.visibility = View.GONE
-                home?.note?.text = it
+                home?.let { v ->
+                    v.loading.visibility = View.GONE
+                    if (!cache.containsKey("home")) v.operator.text = "Router tidak terjangkau"
+                    v.status.text = if (offline) "\u25CB Menunggu sambungan" else it
+                }
             },
             silent = cache.containsKey("home"),
             finished = {
@@ -582,7 +647,6 @@ class MainActivity : BaseActivity() {
     private fun showHomeData(result: HomeData) {
         val v = home ?: return
         val d = result.main
-        v.note.text = ""
         v.loading.visibility = View.GONE
         val mode = d.optString("mnet_sysmode")
         v.operator.text = d.optString("mnet_operator_name").ifEmpty { "Tanpa operator" }
@@ -653,6 +717,6 @@ class MainActivity : BaseActivity() {
         val passed = (SystemClock.elapsedRealtime() - at) / 1000
         v.uptime.text = duration(if (uptimeBase < 0) -1 else uptimeBase + passed)
         v.connected.text = duration(if (connectedBase < 0) -1 else connectedBase + passed)
-        if (uptimeBase < 0) v.note.text = "Router tidak mengirim data waktu aktif"
+        if (uptimeBase < 0) v.status.text = "Router tidak mengirim data waktu aktif"
     }
 }

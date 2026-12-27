@@ -158,6 +158,7 @@ class RouterClient(val host: String, private val user: String, private val passw
         if (blocked != block) throw IOException("Router belum menerapkan perubahan. Cek menu Kontrol akses.")
     }
 
+    @Synchronized
     fun get(vararg keys: String): JSONObject {
         val body = JSONObject().put("keys", JSONArray(keys.toList()))
         return read("get_mgdb_params", body.toString()).getJSONObject("data")

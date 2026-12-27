@@ -13,6 +13,9 @@ private val CHANGES = listOf(
         "QR Wi-Fi untuk tamu",
         "Cari sinyal: grafik langsung dan bunyi untuk mencari posisi router",
         "Riwayat speedtest dan perbandingan per jam",
+        "Notifikasi HP untuk perangkat baru, juga saat aplikasi di latar belakang",
+        "Navigasi dan layar terputus bergaya kaca buram",
+        "Beranda disusun ulang",
         "Mode tampilan, restart, dan keluar pindah ke Menu",
         "Halaman Atur menjadi Tentang"
     ),

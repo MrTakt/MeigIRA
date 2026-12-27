@@ -6,13 +6,12 @@ import android.graphics.drawable.ColorDrawable
 import android.view.Gravity
 import android.view.Window
 import android.widget.LinearLayout
-import org.json.JSONObject
 import java.util.Locale
 
 // Nama panggilan perangkat dan pemberitahuan perangkat baru (disimpan di HP)
 
-private const val KNOWN = "known_macs"
-private const val NOTIFY = "notify_new"
+const val KNOWN = "known_macs"
+const val NOTIFY = "notify_new"
 
 fun BaseActivity.nickname(mac: String): String = prefs.getString("alias_" + mac.uppercase(Locale.US), "") ?: ""
 
@@ -39,31 +38,27 @@ fun BaseActivity.renameDevice(mac: String, current: String, saved: () -> Unit) {
 fun MainActivity.notifyToggle() {
     val c = card(content)
     val s = toggle(c, "Beri tahu perangkat baru", prefs.getBoolean(NOTIFY, true))
-    s.setOnCheckedChangeListener { _, on -> prefs.edit().putBoolean(NOTIFY, on).apply() }
+    s.setOnCheckedChangeListener { _, on ->
+        prefs.edit().putBoolean(NOTIFY, on).apply()
+        syncMonitor()
+    }
+    label(c, "Saat aplikasi di latar belakang, notifikasi muncul di HP selama HP tersambung ke Wi-Fi router.",
+        12f, Palette.muted)
 }
 
-/**
- * Bandingkan daftar perangkat router dengan yang pernah terlihat.
- * Pertama kali hanya dicatat. Popup ditunda bila ada popup lain.
- */
+/** Popup perangkat baru saat aplikasi sedang dibuka; ditunda bila ada popup lain. */
 fun MainActivity.watchNewDevices(finished: () -> Unit) {
     if (!prefs.getBoolean(NOTIFY, true)) {
         finished()
         return
     }
-    request({ client ->
-        val list = client.read("router_get_hosts_info").getJSONObject("data").getJSONArray("rt_hosts_list")
-        (0 until list.length()).map { list.getJSONObject(it) }
-    }, failed = {}, finished = finished, silent = true) { hosts: List<JSONObject> ->
-        fun mac(h: JSONObject) = h.optString("rt_hosts_mac").uppercase(Locale.US)
-        val saved = prefs.getString(KNOWN, "") ?: ""
-        val known = saved.split(",").filter { it.isNotEmpty() }
-        val fresh = hosts.filter { mac(it).isNotEmpty() && mac(it) !in known }
-        if (fresh.isEmpty() || (saved.isNotEmpty() && dialogOpen)) return@request
-        prefs.edit().putString(KNOWN, (known + fresh.map { mac(it) }).takeLast(300).joinToString(",")).apply()
-        if (saved.isEmpty()) return@request
+    request(::readHosts, failed = {}, finished = finished, silent = true) { hosts ->
+        if (dialogOpen) return@request
+        val fresh = detectNewDevices(prefs, hosts)
+        if (fresh.isEmpty()) return@request
         val names = fresh.joinToString("\n") {
-            nickname(mac(it)).ifEmpty { it.optString("rt_hosts_hostname").ifEmpty { "Tanpa nama" } } + " \u00B7 " + mac(it)
+            nickname(hostMac(it)).ifEmpty { it.optString("rt_hosts_hostname").ifEmpty { "Tanpa nama" } } +
+                " \u00B7 " + hostMac(it)
         }
         popup(Glyph.DEVICE, Palette.warn, "Perangkat baru tersambung", names, "Lihat") { open(Page.DEVICES) }
     }
