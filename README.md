@@ -19,7 +19,7 @@ Ringan, rapi, dan tanpa perlu membuka web admin di browser.<br>
 
 | Beranda | Perangkat | Menu | Atur |
 |:---:|:---:|:---:|:---:|
-| <img src="docs/screenshots/beranda.jpg" width="200" alt="Beranda"> | <img src="docs/screenshots/perangkat.jpg" width="200" alt="Perangkat"> | <img src="docs/screenshots/menut.jpg" width="200" alt="Menu"> | <img src="docs/screenshots/atur.jpg" width="200" alt="Atur"> |
+| <img src="docs/screenshots/beranda.jpg" width="200" alt="Beranda"> | <img src="docs/screenshots/perangkat.jpg" width="200" alt="Perangkat"> | <img src="docs/screenshots/menu.jpg" width="200" alt="Menu"> | <img src="docs/screenshots/atur.jpg" width="200" alt="Atur"> |
 
 ## ✨ Fitur
 
