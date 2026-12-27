@@ -145,7 +145,8 @@ private fun keepRecent(result: Devices): List<Device> {
 private fun MainActivity.renderDevices(result: Devices) {
     val list = keepRecent(result)
     val online = list.count { !it.away }
-    label(content, "$online perangkat tersambung", 13f, Palette.muted)
+    notifyToggle()
+    label(content, "$online perangkat tersambung. Tekan kartu untuk detail dan ganti nama.", 13f, Palette.muted)
     var line = LinearLayout(this)
     list.forEachIndexed { i, device ->
         if (i % 2 == 0) {
@@ -172,7 +173,7 @@ fun MainActivity.refreshDevices() {
 }
 
 private fun MainActivity.deviceTile(parent: LinearLayout, d: Device) {
-    val name = d.name.ifEmpty { "Tanpa nama" }
+    val name = nickname(d.mac).ifEmpty { d.name.ifEmpty { "Tanpa nama" } }
     val state = if (d.blocked) Palette.bad else Palette.accent
 
     val box = column()
@@ -219,7 +220,10 @@ private fun MainActivity.deviceTile(parent: LinearLayout, d: Device) {
         if (d.ssid.isNotEmpty()) lines.add("Jaringan: ${d.ssid}")
         d.rssi?.let { lines.add("Sinyal: $it dBm") }
         d.uptime?.let { lines.add("Terhubung: ${duration(it)}") }
-        popup(Glyph.DEVICE, state, name, lines.joinToString("\n"))
+        if (d.name.isNotEmpty() && d.name != name) lines.add(0, "Nama asli: ${d.name}")
+        popup(Glyph.DEVICE, state, name, lines.joinToString("\n"), "Ganti nama") {
+            renameDevice(d.mac, nickname(d.mac)) { open(Page.DEVICES) }
+        }
     }
     val lp = LinearLayout.LayoutParams(0, MATCH, 1f)
     lp.setMargins(dp(4), dp(4), dp(4), dp(4))
@@ -349,43 +353,24 @@ fun MainActivity.connectionPage() {
 fun MainActivity.settingsPage() {
     content.removeAllViews()
     val device = card(content)
-    label(device, "MeiG SRT838CX \u00B7 Internet Rakyat", 16f, bold = true).gravity = Gravity.CENTER
-    label(device, ONLY_FOR, 12f, Palette.muted).gravity = Gravity.CENTER
-    val theme = card(content)
-    val line = LinearLayout(this)
-    line.gravity = Gravity.CENTER_VERTICAL
-    val dark = prefs.getBoolean("dark", false)
-    val title = label(line, if (dark) "Mode gelap" else "Mode terang", 16f, bold = true)
-    title.layoutParams = LinearLayout.LayoutParams(0, WRAP, 1f)
-    for ((night, glyph) in listOf(false to Glyph.SUN, true to Glyph.MOON)) {
-        val active = night == dark
-        val b = iconButton(glyph, if (night) "Mode gelap" else "Mode terang",
-            if (active) Color.WHITE else Palette.muted, if (active) Palette.accent else Palette.bg) {
-            if (!active) {
-                prefs.edit().putBoolean("dark", night).apply()
-                recreate()
-            }
-        }
-        val lp = LinearLayout.LayoutParams(dp(44), dp(44))
-        lp.setMargins(dp(8), 0, 0, 0)
-        line.addView(b, lp)
-    }
-    theme.addView(line)
-
-    val c = card(content)
-    button(c, "Restart router", Palette.bad, Glyph.RESTART) {
-        save("Restart router sekarang? Pengaturan tidak dihapus.", { it.write("reboot") })
-    }
-    button(c, "Keluar", Palette.text, Glyph.LOGOUT) { logout() }
+    heading(device, Glyph.TOWER, "Router Internet Rakyat")
+    label(device, "MeiG SRT838CX adalah perangkat (CPE) 5G dari layanan Internet Rakyat. " +
+        "Sinyal seluler diubah menjadi Wi-Fi dan jaringan kabel.", 14f)
+    row(device, Glyph.WIFI, "Alamat admin", "192.168.1.1")
+    label(device, ONLY_FOR, 12f, Palette.muted)
 
     val about = card(content)
-    val logo = LinearLayout.LayoutParams(dp(64), dp(64))
+    val logo = LinearLayout.LayoutParams(dp(96), dp(96))
     logo.gravity = Gravity.CENTER_HORIZONTAL
-    logo.setMargins(0, dp(6), 0, dp(4))
     about.addView(LogoView(this), logo)
     label(about, APP_NAME, 20f, bold = true).gravity = Gravity.CENTER
+    label(about, "Aplikasi untuk memantau dan mengatur router dari HP", 13f, Palette.muted).gravity = Gravity.CENTER
     label(about, "Versi $installedVersion", 12f, Palette.muted).gravity = Gravity.CENTER
-    label(about, "Dibuat oleh : $CREATOR\ndibantu oleh Claude", 14f).gravity = Gravity.CENTER
     button(about, "Periksa pembaruan", Palette.accent, Glyph.DOWN) { checkUpdate(manual = true) }
-    button(about, REPO, Palette.text, Glyph.CODE) { openRepo() }
+
+    changelogCard()
+
+    val maker = card(content)
+    label(maker, "Dibuat oleh : $CREATOR\ndibantu oleh Claude", 14f).gravity = Gravity.CENTER
+    button(maker, "github.com/$REPO", Palette.text, Glyph.CODE) { openRepo() }
 }

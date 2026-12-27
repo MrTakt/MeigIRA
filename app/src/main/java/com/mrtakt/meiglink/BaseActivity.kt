@@ -415,6 +415,8 @@ abstract class BaseActivity : Activity() {
 
     private var dialog: Dialog? = null
 
+    val dialogOpen: Boolean get() = dialog?.isShowing == true
+
     /** Popup konfirmasi; ikon, judul, dan warna mengikuti jenis tindakannya. */
     fun confirm(message: String, yes: () -> Unit) {
         fun starts(word: String) = message.startsWith(word)

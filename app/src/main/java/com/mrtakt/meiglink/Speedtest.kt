@@ -122,6 +122,7 @@ fun MainActivity.speedtestPage() {
     val up = row(results, Glyph.UP, "Unggah", "--")
     val used = row(results, Glyph.DATA, "Data terpakai", "--")
 
+    lateinit var history: LinearLayout
     var start: Button? = null
     start = button(content, "Mulai speedtest", Palette.accent, Glyph.CHART) {
         val cancel = AtomicBoolean(false)
@@ -153,6 +154,10 @@ fun MainActivity.speedtestPage() {
                 ui {
                     up.text = "${mbps(sent.first)} Mbps"
                     used.text = size((received.second + sent.second).toDouble())
+                    if (!cancel.get()) {
+                        addSpeedResult(ms, received.first, sent.first)
+                        speedHistory(history)
+                    }
                 }
             }
             ui {
@@ -163,4 +168,7 @@ fun MainActivity.speedtestPage() {
         }.start()
     }
     label(content, "Menguji lewat server Cloudflare dan memakai kuota data.", 12f, Palette.muted)
+    history = column()
+    content.addView(history)
+    speedHistory(history)
 }
