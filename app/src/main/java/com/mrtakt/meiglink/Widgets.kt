@@ -41,13 +41,13 @@ object Palette {
     fun apply(dark: Boolean) {
         this.dark = dark
         fun pick(night: Long, day: Long) = (if (dark) night else day).toInt()
-        bgTop = pick(0xFF08140F, 0xFFDFF5EC)
-        bgBottom = pick(0xFF0C1022, 0xFFE8ECFB)
+        bgTop = pick(0xFF07150F, 0xFFDFF5EC)
+        bgBottom = pick(0xFF040A08, 0xFFEFF8F3)
         card = pick(0x24FFFFFF, 0xD9FFFFFF)
         cardEnd = pick(0x0DFFFFFF, 0x8CFFFFFF)
         bg = pick(0x17FFFFFF, 0x12143D30)
         border = pick(0x33FFFFFF, 0xE6FFFFFF)
-        solid = pick(0xF51B2229, 0xF7FFFFFF)
+        solid = pick(0xF5132019, 0xF7FFFFFF)
         text = pick(0xFFEFF4F2, 0xFF10201B)
         muted = pick(0xFF9DABB3, 0xFF5B6B72)
         track = pick(0x26FFFFFF, 0x17143D30)
@@ -76,8 +76,8 @@ class Backdrop : Drawable() {
             shaders = listOf(
                 LinearGradient(0f, 0f, 0f, h, Palette.bgTop, Palette.bgBottom, Shader.TileMode.CLAMP),
                 glow(w * 0.05f, h * 0.12f, w * 0.75f, 0x0020C997),
-                glow(w, h * 0.45f, w * 0.7f, 0x004C6EF5),
-                glow(w * 0.15f, h * 0.88f, w * 0.8f, 0x007950F2)
+                glow(w, h * 0.45f, w * 0.7f, 0x000CA678),
+                glow(w * 0.15f, h * 0.88f, w * 0.8f, 0x00099268)
             )
         }
         for (shader in shaders) {

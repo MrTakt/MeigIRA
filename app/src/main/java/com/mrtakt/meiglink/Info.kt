@@ -6,6 +6,7 @@ import android.text.TextUtils
 import android.view.Gravity
 import android.view.View
 import android.widget.LinearLayout
+import android.widget.Space
 import org.json.JSONArray
 import org.json.JSONObject
 import java.net.DatagramSocket
@@ -155,7 +156,7 @@ private fun MainActivity.renderDevices(result: Devices) {
         }
         deviceTile(line, device)
     }
-    if (list.size % 2 == 1) line.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
+    if (list.size % 2 == 1) line.addView(Space(this), LinearLayout.LayoutParams(0, MATCH, 1f))
     if (list.none { it.self }) label(content, "HP ini belum dikenali di daftar.", 12f, Palette.muted)
 }
 
@@ -198,7 +199,8 @@ private fun MainActivity.deviceTile(parent: LinearLayout, d: Device) {
     } else {
         label(top, "Perangkat ini", 11f, Palette.accent, true)
     }
-    box.addView(top)
+    // tinggi tetap agar kartu dengan dan tanpa tombol blokir sejajar
+    box.addView(top, LinearLayout.LayoutParams(MATCH, dp(40)))
 
     val title = label(box, name, 14f, bold = true)
     title.setSingleLine(true)

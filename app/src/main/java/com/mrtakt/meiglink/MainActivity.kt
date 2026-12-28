@@ -20,6 +20,7 @@ import android.widget.CheckBox
 import android.widget.ProgressBar
 import android.widget.LinearLayout
 import android.widget.ScrollView
+import android.view.animation.PathInterpolator
 import android.widget.TextView
 import org.json.JSONObject
 import java.util.Calendar
@@ -45,6 +46,7 @@ class MainActivity : BaseActivity() {
     private var spinning: ObjectAnimator? = null
     private var refreshIcon: View? = null
     private var pinging = false
+    private var navIndex = -1 // posisi sorotan navigasi sebelumnya
 
     private val deviceRefresh = object : Runnable {
         override fun run() {
@@ -131,7 +133,7 @@ class MainActivity : BaseActivity() {
         val operator: TextView, val status: TextView, val usage: RingView,
         val today: TextView, val month: TextView, val limit: TextView, val down: TextView, val up: TextView,
         val connected: TextView, val uptime: TextView, val signal: List<SignalCell>, val devices: TextView,
-        val ip: TextView, val loading: View, val cpu: RingView, val ram: RingView
+        val ip: TextView, val loading: View, val cpu: RingView, val ram: RingView, val verdict: TextView
     )
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -143,7 +145,7 @@ class MainActivity : BaseActivity() {
         Palette.apply(dark)
         super.onCreate(savedInstanceState)
         window.setBackgroundDrawable(Backdrop())
-        window.statusBarColor = Palette.bgTop
+        window.statusBarColor = Color.TRANSPARENT // latar gradasi tembus sampai status bar
         window.navigationBarColor = Palette.bgBottom
         var flags = 0
         if (!dark) {
@@ -358,7 +360,7 @@ class MainActivity : BaseActivity() {
         cover.visibility = View.GONE
 
         val bar = FrameLayout(this)
-        val frost = Frost(this, scroll, if (Palette.dark) 0x80121C20.toInt() else 0x80FFFFFF.toInt(), dp(28).toFloat())
+        val frost = Frost(this, scroll, if (Palette.dark) 0x800E1C16.toInt() else 0x80FFFFFF.toInt(), dp(28).toFloat())
         bar.addView(frost, FrameLayout.LayoutParams(MATCH, dp(64)))
         bar.addView(navigation(if (target.inMenu) Page.MENU else target), FrameLayout.LayoutParams(MATCH, dp(64)))
         val barSize = FrameLayout.LayoutParams(MATCH, dp(64))
@@ -380,28 +382,48 @@ class MainActivity : BaseActivity() {
         animateIn(content)
     }
 
-    private fun navigation(selected: Page): LinearLayout {
-        val nav = LinearLayout(this)
+    /** Navigasi bawah: ikon diam, sorotan di belakangnya meluncur ke menu yang dipilih. */
+    private fun navigation(selected: Page): FrameLayout {
+        val items = listOf(Page.HOME, Page.DEVICES, Page.MENU, Page.SETTINGS)
+        val index = items.indexOf(selected).coerceAtLeast(0)
+        val from = if (navIndex < 0) index else navIndex
+        navIndex = index
+
+        val nav = FrameLayout(this)
         nav.background = glass(dp(28), 0x14FFFFFF, 0x08FFFFFF)
         nav.setPadding(dp(6), 0, dp(6), 0)
-        for (item in listOf(Page.HOME, Page.DEVICES, Page.MENU, Page.SETTINGS)) {
+
+        val highlight = View(this)
+        highlight.background = glass(dp(22), (Palette.accent and 0x00FFFFFF) or 0x55000000,
+            (Palette.accent and 0x00FFFFFF) or 0x1A000000).apply {
+            setStroke(dp(1), (Palette.accent and 0x00FFFFFF) or 0x66000000)
+        }
+        val highlightSize = FrameLayout.LayoutParams(0, dp(52))
+        highlightSize.gravity = Gravity.CENTER_VERTICAL
+        nav.addView(highlight, highlightSize)
+
+        val row = LinearLayout(this)
+        for (item in items) {
             val active = item == selected
             val color = if (active) Palette.accent else Palette.muted
             val box = column()
             box.gravity = Gravity.CENTER
-            val pill = column()
-            pill.gravity = Gravity.CENTER
-            if (active) pill.background = rounded((Palette.accent and 0x00FFFFFF) or 0x22000000, dp(14))
-            pill.addView(IconView(this, item.glyph, color), LinearLayout.LayoutParams(dp(22), dp(22)))
-            box.addView(pill, LinearLayout.LayoutParams(dp(56), dp(28)))
+            box.addView(IconView(this, item.glyph, color), LinearLayout.LayoutParams(dp(22), dp(22)))
             label(box, item.title, 11f, color, active).gravity = Gravity.CENTER
             box.contentDescription = item.title
-            pressable(box) { open(item) }
-            if (active) {
-                pill.scaleX = 0.5f
-                pill.animate().scaleX(1f).setDuration(250).start()
-            }
-            nav.addView(box, LinearLayout.LayoutParams(0, dp(64), 1f))
+            // tanpa efek mengecil agar ikon benar-benar diam
+            box.setOnClickListener { open(item) }
+            row.addView(box, LinearLayout.LayoutParams(0, dp(64), 1f))
+        }
+        nav.addView(row, FrameLayout.LayoutParams(MATCH, dp(64)))
+
+        // lebar satu menu baru diketahui setelah tata letak selesai
+        row.post {
+            val width = row.width / items.size
+            highlight.layoutParams = highlight.layoutParams.apply { this.width = width }
+            highlight.translationX = (from * width).toFloat()
+            highlight.animate().translationX((index * width).toFloat()).setDuration(350)
+                .setInterpolator(PathInterpolator(0.2f, 0f, 0f, 1f)).start()
         }
         return nav
     }
@@ -482,38 +504,65 @@ class MainActivity : BaseActivity() {
         return value
     }
 
-    /** Kartu kecil kecepatan, dua berdampingan. */
-    private fun speedCard(parent: LinearLayout, glyph: Glyph, name: String, color: Int, left: Boolean): TextView {
-        val c = column()
-        c.background = glass()
-        c.setPadding(dp(14), dp(14), dp(14), dp(10))
-        val top = LinearLayout(this)
-        top.gravity = Gravity.CENTER_VERTICAL
-        chip(top, glyph, color)
-        label(top, name, 13f, Palette.muted)
-        c.addView(top)
-        val value = label(c, "--", 20f, bold = true)
+    /** Satu angka kecepatan besar di dalam kartu utama. */
+    private fun speed(parent: LinearLayout, glyph: Glyph, name: String): TextView {
+        val box = column()
+        box.background = rounded(0x26FFFFFF, dp(16))
+        box.setPadding(dp(12), dp(10), dp(12), dp(10))
+        val head = LinearLayout(this)
+        head.gravity = Gravity.CENTER_VERTICAL
+        icon(head, glyph, Color.WHITE, 16)
+        label(head, name, 12f, 0xD9FFFFFF.toInt())
+        box.addView(head)
+        val value = label(box, "--", 22f, Color.WHITE, true)
+        value.setSingleLine(true)
         val lp = LinearLayout.LayoutParams(0, WRAP, 1f)
-        lp.setMargins(if (left) 0 else dp(6), 0, if (left) dp(6) else 0, dp(12))
-        parent.addView(c, lp)
+        lp.setMargins(dp(4), dp(10), dp(4), 0)
+        parent.addView(box, lp)
         return value
     }
 
     fun homePage() {
         content.removeAllViews()
-        // kartu utama: operator, status, dan kualitas sinyal
-        val top = card(content)
+        val soft = 0xD9FFFFFF.toInt()
+
+        // kartu utama: status sambungan dan kecepatan saat ini
+        val hero = card(content, Palette.accent)
+        hero.tag = "status"
         val head = LinearLayout(this)
         head.gravity = Gravity.CENTER_VERTICAL
-        chip(head, Glyph.TOWER)
         val names = column()
-        val operator = label(names, "Menghubungkan...", 22f, bold = true)
-        val status = label(names, "", 13f, Palette.muted)
+        val status = label(names, "", 13f, soft, true)
+        val operator = label(names, "Menghubungkan...", 26f, Color.WHITE, true)
         head.addView(names, LinearLayout.LayoutParams(0, WRAP, 1f))
         val loading = ProgressBar(this)
-        loading.indeterminateTintList = ColorStateList.valueOf(Palette.accent)
+        loading.indeterminateTintList = ColorStateList.valueOf(Color.WHITE)
         head.addView(loading, LinearLayout.LayoutParams(dp(24), dp(24)))
-        top.addView(head)
+        hero.addView(head)
+        val speeds = LinearLayout(this)
+        val down = speed(speeds, Glyph.DOWN, "Unduh")
+        val up = speed(speeds, Glyph.UP, "Unggah")
+        hero.addView(speeds)
+        pressable(hero) { open(Page.SPEEDTEST) }
+
+        // perangkat tersambung dan lama terhubung
+        val summary = card(content)
+        summary.tag = "summary"
+        val line = LinearLayout(this)
+        val left = column()
+        val right = column()
+        line.addView(left, LinearLayout.LayoutParams(0, WRAP, 1f))
+        line.addView(right, LinearLayout.LayoutParams(0, WRAP, 1.6f))
+        val devices = stat(left, "Perangkat", 30f, Palette.accent, Palette.muted)
+        val connected = stat(right, "Terhubung jaringan", 22f, Palette.text, Palette.muted)
+        summary.addView(line)
+        pressable(summary) { open(Page.DEVICES) }
+
+        // kualitas sinyal dengan kesimpulan besar
+        val radio = card(content)
+        radio.tag = "signal"
+        heading(radio, Glyph.TOWER, "Sinyal seluler")
+        val verdict = label(radio, "--", 24f, bold = true)
         val cells = listOf("RSRP (dBm)", "RSRQ (dB)", "SNR (dB)", "SINR (dB)")
         val signal = mutableListOf<SignalCell>()
         for (pair in cells.chunked(2)) {
@@ -532,11 +581,29 @@ class MainActivity : BaseActivity() {
                 lp.setMargins(dp(4), dp(4), dp(4), dp(4))
                 r.addView(box, lp)
             }
-            top.addView(r)
+            radio.addView(r)
         }
-        pressable(top) { open(Page.SIGNAL) }
+        pressable(radio) { open(Page.SIGNAL) }
+
+        // pemakaian data: lingkaran di kiri, angka di kanan
+        val data = card(content)
+        data.tag = "usage"
+        heading(data, Glyph.DATA, "Pemakaian data")
+        val body = LinearLayout(this)
+        body.gravity = Gravity.CENTER_VERTICAL
+        val usage = RingView(this, 0f, Palette.accent, "--", "Hari ini")
+        body.addView(usage, LinearLayout.LayoutParams(dp(148), dp(148)))
+        val numbers = column()
+        numbers.setPadding(dp(18), 0, 0, 0)
+        val today = stat(numbers, "Hari ini", 20f, Palette.accent, Palette.muted)
+        val month = stat(numbers, "Bulan ini", 17f, Palette.text, Palette.muted)
+        val limit = stat(numbers, "Batas", 17f, Palette.text, Palette.muted)
+        body.addView(numbers, LinearLayout.LayoutParams(0, WRAP, 1f))
+        data.addView(body)
+        pressable(data) { open(Page.STATS) }
 
         val system = card(content)
+        system.tag = "system"
         heading(system, Glyph.DEVICE, "Sistem router")
         val rings = LinearLayout(this)
         val cpu = RingView(this, 0f, Palette.accent, "--", "CPU")
@@ -546,44 +613,14 @@ class MainActivity : BaseActivity() {
         system.addView(rings, LinearLayout.LayoutParams(MATCH, WRAP))
         val uptime = row(system, Glyph.CLOCK, "Router aktif", "--")
         val ip = row(system, Glyph.INFO, "IP WAN", "--")
+        // teks bisa-dipilih akan merebut sentuhan tahan-dan-geser
+        uptime.setTextIsSelectable(false)
+        ip.setTextIsSelectable(false)
         pressable(system) { open(Page.DEVICE_INFO) }
 
-        // pemakaian data: lingkaran di kiri, angka di kanan
-        val data = card(content)
-        heading(data, Glyph.DATA, "Pemakaian data")
-        val body = LinearLayout(this)
-        body.gravity = Gravity.CENTER_VERTICAL
-        val usage = RingView(this, 0f, Palette.accent, "--", "Hari ini")
-        body.addView(usage, LinearLayout.LayoutParams(dp(148), dp(148)))
-        val numbers = column()
-        numbers.setPadding(dp(18), 0, 0, 0)
-        val today = stat(numbers, "Hari ini", 17f, Palette.text, Palette.muted)
-        val month = stat(numbers, "Bulan ini", 17f, Palette.text, Palette.muted)
-        val limit = stat(numbers, "Batas", 17f, Palette.text, Palette.muted)
-        body.addView(numbers, LinearLayout.LayoutParams(0, WRAP, 1f))
-        data.addView(body)
-        pressable(data) { open(Page.STATS) }
+        reorderable(content)
 
-        val speed = LinearLayout(this)
-        content.addView(speed, LinearLayout.LayoutParams(MATCH, WRAP))
-        val down = speedCard(speed, Glyph.DOWN, "Unduh", Palette.accent, true)
-        val up = speedCard(speed, Glyph.UP, "Unggah", Palette.info, false)
-        pressable(speed) { open(Page.SPEEDTEST) }
-
-        // ringkasan: jumlah perangkat dan lama terhubung
-        val soft = 0xD9FFFFFF.toInt()
-        val strip = card(content, Palette.accent)
-        val summary = LinearLayout(this)
-        val left = column()
-        val right = column()
-        summary.addView(left, LinearLayout.LayoutParams(0, WRAP, 1f))
-        summary.addView(right, LinearLayout.LayoutParams(0, WRAP, 1.4f))
-        val devices = stat(left, "Perangkat", 20f, Color.WHITE, soft)
-        val connected = stat(right, "Terhubung jaringan", 20f, Color.WHITE, soft)
-        strip.addView(summary)
-        pressable(strip) { open(Page.DEVICES) }
-
-        home = HomeViews(operator, status, usage, today, month, limit, down, up, connected, uptime, signal, devices, ip, loading, cpu, ram)
+        home = HomeViews(operator, status, usage, today, month, limit, down, up, connected, uptime, signal, devices, ip, loading, cpu, ram, verdict)
         uptimeBase = -1
         connectedBase = -1
         // tampilkan data terakhir sambil menunggu yang baru
@@ -655,7 +692,17 @@ class MainActivity : BaseActivity() {
         v.status.text = "${if (online) "\u25CF Terhubung" else "\u25CB Tidak terhubung"} \u00B7 $network"
         v.devices.text = "${result.devices}"
 
-        signalValues(d).forEachIndexed { i, s ->
+        val values = signalValues(d)
+        // kesimpulan dari RSRP (kuat sinyal) dan SNR (kebersihan sinyal)
+        val quality = (values[0].quality + values[2].quality) / 2
+        v.verdict.text = when {
+            values[0].text == "--" -> "Tidak ada data"
+            quality >= 0.6f -> "Sinyal bagus"
+            quality >= 0.35f -> "Sinyal cukup"
+            else -> "Sinyal lemah"
+        }
+        v.verdict.setTextColor(if (values[0].text == "--") Palette.muted else qualityColor(quality))
+        values.forEachIndexed { i, s ->
             val cell = v.signal[i]
             cell.value.text = s.text
             cell.bar.progressTintList = ColorStateList.valueOf(qualityColor(s.quality))
