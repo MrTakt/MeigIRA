@@ -193,7 +193,7 @@ abstract class BaseActivity : Activity() {
             setStroke(dp(1), Palette.border)
         }
 
-    fun accentGlass(radius: Int = dp(24)) = glass(radius, 0xF20CA678.toInt(), 0xBF087F8C.toInt())
+    fun accentGlass(radius: Int = dp(24)) = glass(radius, Palette.fill, Palette.fillEnd)
 
     fun card(parent: LinearLayout, color: Int = Palette.card): LinearLayout {
         val c = column()

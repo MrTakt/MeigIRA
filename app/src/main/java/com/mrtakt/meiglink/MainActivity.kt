@@ -137,12 +137,14 @@ class MainActivity : BaseActivity() {
     )
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        val dark = prefs.getBoolean("dark", false)
+        val style = prefs.getString("style", "aurora") ?: "aurora"
+        val dark = style == "amoled" || prefs.getBoolean("dark", false)
         setTheme(
             if (dark) android.R.style.Theme_DeviceDefault_NoActionBar
             else android.R.style.Theme_DeviceDefault_Light_NoActionBar
         )
-        Palette.apply(dark)
+        val colorKey = prefs.getString("color", null) ?: if (style == "you") "wallpaper" else "green"
+        Palette.apply(dark, style, colorKey, this)
         super.onCreate(savedInstanceState)
         window.setBackgroundDrawable(Backdrop())
         window.statusBarColor = Color.TRANSPARENT // latar gradasi tembus sampai status bar
@@ -360,7 +362,7 @@ class MainActivity : BaseActivity() {
         cover.visibility = View.GONE
 
         val bar = FrameLayout(this)
-        val frost = Frost(this, scroll, if (Palette.dark) 0x800E1C16.toInt() else 0x80FFFFFF.toInt(), dp(28).toFloat())
+        val frost = Frost(this, scroll, (Palette.solid and 0x00FFFFFF) or 0x80000000.toInt(), dp(28).toFloat())
         bar.addView(frost, FrameLayout.LayoutParams(MATCH, dp(64)))
         bar.addView(navigation(if (target.inMenu) Page.MENU else target), FrameLayout.LayoutParams(MATCH, dp(64)))
         val barSize = FrameLayout.LayoutParams(MATCH, dp(64))
@@ -464,12 +466,44 @@ class MainActivity : BaseActivity() {
         menuFooter()
     }
 
+    /** Lingkaran warna; Material You juga bisa mengikuti wallpaper. */
+    private fun colorPicker(parent: LinearLayout, you: Boolean) {
+        label(parent, "Warna", 13f, Palette.muted)
+        val wallpaper = you && Build.VERSION.SDK_INT >= 31
+        var chosen = prefs.getString("color", null) ?: if (you) "wallpaper" else "green"
+        if (chosen == "wallpaper" && !wallpaper) chosen = "green"
+        fun choose(key: String) {
+            if (key == chosen) return
+            prefs.edit().putString("color", key).apply()
+            recreate()
+        }
+        val dots = LinearLayout(this)
+        for ((key, name, color) in Palette.colors) {
+            val cell = column()
+            cell.gravity = Gravity.CENTER
+            val dot = column()
+            dot.gravity = Gravity.CENTER
+            dot.background = rounded(color, dp(18))
+            if (key == chosen) dot.addView(IconView(this, Glyph.CHECK, Color.WHITE), LinearLayout.LayoutParams(dp(18), dp(18)))
+            cell.addView(dot, LinearLayout.LayoutParams(dp(36), dp(36)))
+            cell.contentDescription = if (key == chosen) "$name, dipilih" else name
+            pressable(cell) { choose(key) }
+            dots.addView(cell, LinearLayout.LayoutParams(0, dp(48), 1f))
+        }
+        parent.addView(dots)
+        if (wallpaper) {
+            val line = LinearLayout(this)
+            pill(line, "Ikuti warna wallpaper", chosen == "wallpaper") { choose("wallpaper") }
+            parent.addView(line)
+        }
+    }
+
     /** Mode tampilan, restart, dan keluar di bagian paling bawah Menu. */
     private fun menuFooter() {
         val theme = card(content)
         val line = LinearLayout(this)
         line.gravity = Gravity.CENTER_VERTICAL
-        val dark = prefs.getBoolean("dark", false)
+        val dark = Palette.dark
         val title = label(line, if (dark) "Mode gelap" else "Mode terang", 16f, bold = true)
         title.layoutParams = LinearLayout.LayoutParams(0, WRAP, 1f)
         for ((night, glyph) in listOf(false to Glyph.SUN, true to Glyph.MOON)) {
@@ -477,7 +511,10 @@ class MainActivity : BaseActivity() {
             val b = iconButton(glyph, if (night) "Mode gelap" else "Mode terang",
                 if (active) Color.WHITE else Palette.muted, if (active) Palette.accent else Palette.bg) {
                 if (!active) {
-                    prefs.edit().putBoolean("dark", night).apply()
+                    val edit = prefs.edit().putBoolean("dark", night)
+                    // AMOLED hanya ada versi gelap
+                    if (!night && prefs.getString("style", "") == "amoled") edit.putString("style", "aurora")
+                    edit.apply()
                     recreate()
                 }
             }
@@ -486,6 +523,19 @@ class MainActivity : BaseActivity() {
             line.addView(b, lp)
         }
         theme.addView(line)
+        label(theme, "Tema", 13f, Palette.muted)
+        val styles = LinearLayout(this)
+        val current = prefs.getString("style", "aurora")
+        val options = mutableListOf("aurora" to "Aurora", "amoled" to "AMOLED")
+        options.add("you" to "Material You")
+        for ((key, name) in options) pill(styles, name, key == current) {
+            if (key != current) {
+                prefs.edit().putString("style", key).apply()
+                recreate()
+            }
+        }
+        theme.addView(styles)
+        colorPicker(theme, current == "you")
 
         val c = card(content)
         button(c, "Restart router", Palette.bad, Glyph.RESTART) {
