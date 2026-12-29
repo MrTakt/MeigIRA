@@ -16,8 +16,10 @@ import android.view.animation.LinearInterpolator
 import android.widget.Button
 import android.widget.CheckBox
 import android.widget.ProgressBar
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.text.SpannableString
+import android.text.TextUtils
 import android.text.Spanned
 import android.text.style.ForegroundColorSpan
 import android.widget.ScrollView
@@ -177,6 +179,17 @@ class MainActivity : BaseActivity() {
         }
     }
 
+    /** Foto router Internet Rakyat (MeiG SRT838CX). */
+    fun routerPhoto(parent: LinearLayout, height: Int) {
+        val photo = ImageView(this)
+        photo.setImageResource(R.drawable.router)
+        photo.scaleType = ImageView.ScaleType.FIT_CENTER
+        photo.contentDescription = "Router Internet Rakyat"
+        val lp = LinearLayout.LayoutParams(MATCH, dp(height))
+        lp.setMargins(0, dp(4), 0, dp(12))
+        parent.addView(photo, lp)
+    }
+
     private fun showLogin(auto: Boolean) {
         screenId++
         home = null
@@ -190,7 +203,7 @@ class MainActivity : BaseActivity() {
         val l = column()
         l.gravity = Gravity.CENTER_VERTICAL
         l.setPadding(dp(28), dp(24), dp(28), dp(24))
-        val logo = LinearLayout.LayoutParams(dp(88), dp(88))
+        val logo = LinearLayout.LayoutParams(dp(64), dp(64))
         logo.gravity = Gravity.CENTER_HORIZONTAL
         l.addView(LogoView(this), logo)
         label(l, APP_NAME, 30f, bold = true).gravity = Gravity.CENTER
@@ -200,6 +213,7 @@ class MainActivity : BaseActivity() {
         val only = label(l, ONLY_FOR, 12f, Palette.warn, true)
         only.gravity = Gravity.CENTER
         only.setPadding(0, 0, 0, dp(16))
+        routerPhoto(l, 150)
         val c = card(l)
         val saved = SecretStore.load(prefs)
         val host = input(c, "Alamat router", prefs.getString("host", null) ?: "192.168.1.1")
@@ -238,6 +252,7 @@ class MainActivity : BaseActivity() {
             }
         }
         enter = button(c, "Masuk", Palette.accent) { signIn() }
+        label(c, "Tidak menemukan username dan password? Cek bagian bawah router.", 12f, Palette.muted).gravity = Gravity.CENTER
         scroll.addView(l)
         setContentView(scroll)
         animateIn(l)
@@ -319,7 +334,7 @@ class MainActivity : BaseActivity() {
         cover.visibility = View.GONE
 
         val bar = FrameLayout(this)
-        val frost = Frost(this, scroll, (Palette.solid and 0x00FFFFFF) or 0x80000000.toInt(), dp(28).toFloat())
+        val frost = Frost(this, scroll, (Palette.solid and 0x00FFFFFF) or 0xCC000000.toInt(), dp(28).toFloat())
         bar.addView(frost, FrameLayout.LayoutParams(MATCH, dp(64)))
         bar.addView(navigation(if (target.inMenu) Page.MENU else target), FrameLayout.LayoutParams(MATCH, dp(64)))
         val barSize = FrameLayout.LayoutParams(MATCH, dp(64))
@@ -540,13 +555,22 @@ class MainActivity : BaseActivity() {
         head.gravity = Gravity.CENTER_VERTICAL
         val names = column()
         val status = label(names, "", 13f, soft, true)
-        val operator = label(names, "Menghubungkan...", 26f, Color.WHITE, true)
+        // nama provider di kiri, mutu sinyal sejajar di kanannya
+        val title = LinearLayout(this)
+        title.gravity = Gravity.CENTER_VERTICAL
+        val operator = label(title, "Menghubungkan...", 26f, Color.WHITE, true)
+        operator.setSingleLine(true)
+        operator.ellipsize = TextUtils.TruncateAt.END
+        operator.layoutParams = LinearLayout.LayoutParams(0, WRAP, 1f)
+        val verdict = label(title, "--", 13f, Color.WHITE, true)
+        verdict.background = rounded(0x26FFFFFF, dp(14))
+        verdict.setPadding(dp(12), dp(6), dp(12), dp(6))
+        names.addView(title, LinearLayout.LayoutParams(MATCH, WRAP))
         head.addView(names, LinearLayout.LayoutParams(0, WRAP, 1f))
         val loading = ProgressBar(this)
         loading.indeterminateTintList = ColorStateList.valueOf(Color.WHITE)
         head.addView(loading, LinearLayout.LayoutParams(dp(24), dp(24)))
         hero.addView(head)
-        val verdict = label(hero, "--", 16f, Color.WHITE, true)
         val cells = listOf("RSRP (dBm)", "RSRQ (dB)", "SNR (dB)", "SINR (dB)")
         val signal = mutableListOf<SignalCell>()
         for (pair in cells.chunked(2)) {
@@ -565,7 +589,9 @@ class MainActivity : BaseActivity() {
                 lp.setMargins(dp(4), dp(4), dp(4), dp(4))
                 r.addView(box, lp)
             }
-            hero.addView(r)
+            val edge = LinearLayout.LayoutParams(MATCH, WRAP)
+            edge.setMargins(-dp(4), 0, -dp(4), 0)
+            hero.addView(r, edge)
         }
         pressable(hero) { open(Page.SIGNAL) }
 
@@ -589,7 +615,9 @@ class MainActivity : BaseActivity() {
         val speeds = LinearLayout(this)
         val down = speed(speeds, Glyph.DOWN, "Unduh")
         val up = speed(speeds, Glyph.UP, "Unggah")
-        data.addView(speeds)
+        val edge = LinearLayout.LayoutParams(MATCH, WRAP)
+        edge.setMargins(-dp(4), 0, -dp(4), 0)
+        data.addView(speeds, edge)
         val body = LinearLayout(this)
         body.gravity = Gravity.CENTER_VERTICAL
         val usage = RingView(this, 0f, Palette.accent, "--", "Hari ini")
@@ -703,7 +731,7 @@ class MainActivity : BaseActivity() {
             else -> "Sinyal lemah"
         }
         // titik berwarna menandai mutu; teksnya tetap putih agar terbaca di kartu utama
-        val marked = SpannableString("\u25CF  $summary")
+        val marked = SpannableString("\u25CF $summary")
         if (values[0].text != "--") {
             marked.setSpan(ForegroundColorSpan(qualityColor(quality)), 0, 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
         }

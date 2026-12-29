@@ -355,6 +355,7 @@ fun MainActivity.settingsPage() {
     content.removeAllViews()
     val device = card(content)
     heading(device, Glyph.TOWER, "Router Internet Rakyat")
+    routerPhoto(device, 160)
     label(device, "MeiG SRT838CX adalah perangkat (CPE) 5G dari layanan Internet Rakyat. " +
         "Sinyal seluler diubah menjadi Wi-Fi dan jaringan kabel.", 14f)
     row(device, Glyph.WIFI, "Alamat admin", "192.168.1.1")
