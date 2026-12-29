@@ -179,15 +179,21 @@ class MainActivity : BaseActivity() {
         }
     }
 
-    /** Foto router Internet Rakyat (MeiG SRT838CX). */
+    /** Foto router dalam bingkai terang, seperti foto produk. */
     fun routerPhoto(parent: LinearLayout, height: Int) {
+        val frame = column()
+        frame.gravity = Gravity.CENTER_HORIZONTAL
+        frame.background = glass(dp(24), Color.WHITE, 0xFFE4E8EC.toInt())
+        frame.setPadding(dp(16), dp(12), dp(16), dp(12))
         val photo = ImageView(this)
         photo.setImageResource(R.drawable.router)
         photo.scaleType = ImageView.ScaleType.FIT_CENTER
         photo.contentDescription = "Router Internet Rakyat"
-        val lp = LinearLayout.LayoutParams(MATCH, dp(height))
+        frame.addView(photo, LinearLayout.LayoutParams(MATCH, dp(height)))
+        label(frame, "MeiG SRT838CX  \u00B7  5G", 12f, 0xFF4A545C.toInt(), true).gravity = Gravity.CENTER
+        val lp = LinearLayout.LayoutParams(MATCH, WRAP)
         lp.setMargins(0, dp(4), 0, dp(12))
-        parent.addView(photo, lp)
+        parent.addView(frame, lp)
     }
 
     private fun showLogin(auto: Boolean) {
@@ -203,17 +209,18 @@ class MainActivity : BaseActivity() {
         val l = column()
         l.gravity = Gravity.CENTER_VERTICAL
         l.setPadding(dp(28), dp(24), dp(28), dp(24))
-        val logo = LinearLayout.LayoutParams(dp(64), dp(64))
-        logo.gravity = Gravity.CENTER_HORIZONTAL
-        l.addView(LogoView(this), logo)
-        label(l, APP_NAME, 30f, bold = true).gravity = Gravity.CENTER
-        val subtitle = label(l, "Kelola router MeiG Anda", 14f, Palette.muted)
-        subtitle.gravity = Gravity.CENTER
-        subtitle.setPadding(0, 0, 0, dp(12))
-        val only = label(l, ONLY_FOR, 12f, Palette.warn, true)
-        only.gravity = Gravity.CENTER
-        only.setPadding(0, 0, 0, dp(16))
-        routerPhoto(l, 150)
+        // judul ringkas: logo di samping nama
+        val brand = LinearLayout(this)
+        brand.gravity = Gravity.CENTER_VERTICAL
+        brand.setPadding(dp(4), 0, 0, dp(12))
+        brand.addView(LogoView(this), LinearLayout.LayoutParams(dp(52), dp(52)))
+        val names = column()
+        names.setPadding(dp(12), 0, 0, 0)
+        label(names, APP_NAME, 28f, bold = true)
+        label(names, "Kelola router MeiG Anda", 13f, Palette.muted)
+        brand.addView(names, LinearLayout.LayoutParams(0, WRAP, 1f))
+        l.addView(brand)
+        routerPhoto(l, 130)
         val c = card(l)
         val saved = SecretStore.load(prefs)
         val host = input(c, "Alamat router", prefs.getString("host", null) ?: "192.168.1.1")
@@ -253,6 +260,8 @@ class MainActivity : BaseActivity() {
         }
         enter = button(c, "Masuk", Palette.accent) { signIn() }
         label(c, "Tidak menemukan username dan password? Cek bagian bawah router.", 12f, Palette.muted).gravity = Gravity.CENTER
+        val only = label(l, ONLY_FOR, 12f, Palette.muted)
+        only.gravity = Gravity.CENTER
         scroll.addView(l)
         setContentView(scroll)
         animateIn(l)
