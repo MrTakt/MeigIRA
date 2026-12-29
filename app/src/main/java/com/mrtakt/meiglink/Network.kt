@@ -1,5 +1,8 @@
 package com.mrtakt.meiglink
 
+import android.view.View
+import android.widget.AdapterView
+import android.widget.Spinner
 import org.json.JSONObject
 import java.util.Locale
 
@@ -64,17 +67,49 @@ fun MainActivity.ethernetPage() {
         "rt_eth_static_sdns", "rt_eth_pppoe_name", "rt_eth_pppoe_pwd") { d ->
         val c = card(content)
         heading(c, Glyph.DATA, "Mode Ethernet")
-        val mode = choice(c, "Mode", listOf("auto" to "Otomatis", "lan" to "LAN saja", "dynamic" to "WAN DHCP",
-            "static" to "WAN IP statis", "pppoe" to "WAN PPPoE"), d.optString("rt_eth_type"))
-        label(c, "Kolom IP hanya untuk mode statis; akun hanya untuk PPPoE.", 13f, Palette.muted)
-        val ip = input(c, "IP statis", d.optString("rt_eth_static_ip"))
-        val mask = input(c, "Subnet mask", d.optString("rt_eth_static_mask"))
-        val gateway = input(c, "Gateway", d.optString("rt_eth_static_gw"))
-        val dns1 = input(c, "DNS 1", d.optString("rt_eth_static_pdns"))
-        val dns2 = input(c, "DNS 2", d.optString("rt_eth_static_sdns"))
-        val user = input(c, "Username PPPoE", d.optString("rt_eth_pppoe_name"))
-        val pass = input(c, "Password PPPoE", d.optString("rt_eth_pppoe_pwd"), secret = true)
-        button(c, "Simpan", Palette.accent, Glyph.CHECK) {
+        // penjelasan tiap mode mengikuti halaman Ethernet di web admin
+        val wanNote = "Catatan: pada mode ini halaman admin tidak bisa dibuka lewat port LAN/WAN. " +
+            "Gunakan Wi-Fi bila perlu."
+        val info = mapOf(
+            "auto" to "Sistem memilih mode sambungan terbaik secara otomatis. (Disarankan)",
+            "lan" to "Sistem memakai jaringan seluler untuk tersambung ke internet.",
+            "dynamic" to "Sistem mendapatkan alamat IP secara otomatis.",
+            "static" to "Sistem memakai alamat IP dari penyedia internet (ISP) Anda.",
+            "pppoe" to "Sistem memakai username dan password dari ISP untuk tersambung."
+        )
+        val mode = choice(c, "Mode sambungan", listOf("auto" to "Otomatis", "dynamic" to "IP dinamis",
+            "static" to "IP statis", "pppoe" to "PPPoE", "lan" to "LAN saja"), d.optString("rt_eth_type"))
+        val spinner = c.getChildAt(c.childCount - 1) as Spinner
+        val description = label(c, "", 14f)
+        val note = label(c, wanNote, 12f, Palette.warn)
+
+        val fixed = column()
+        c.addView(fixed)
+        val ip = input(fixed, "Alamat IP", d.optString("rt_eth_static_ip"))
+        val mask = input(fixed, "Subnet mask", d.optString("rt_eth_static_mask"))
+        val gateway = input(fixed, "Gateway default", d.optString("rt_eth_static_gw"))
+        val dns1 = input(fixed, "Server DNS utama", d.optString("rt_eth_static_pdns"))
+        val dns2 = input(fixed, "Server DNS cadangan", d.optString("rt_eth_static_sdns"))
+
+        val account = column()
+        c.addView(account)
+        val user = input(account, "Username", d.optString("rt_eth_pppoe_name"))
+        val pass = input(account, "Password", d.optString("rt_eth_pppoe_pwd"), secret = true)
+
+        // hanya tampilkan isian yang dipakai oleh mode terpilih
+        fun show() {
+            val selected = mode()
+            description.text = info[selected].orEmpty()
+            note.visibility = if (selected in listOf("dynamic", "static", "pppoe")) View.VISIBLE else View.GONE
+            fixed.visibility = if (selected == "static") View.VISIBLE else View.GONE
+            account.visibility = if (selected == "pppoe") View.VISIBLE else View.GONE
+        }
+        spinner.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+            override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) = show()
+            override fun onNothingSelected(parent: AdapterView<*>?) {}
+        }
+        show()
+        button(c, "Terapkan", Palette.accent, Glyph.CHECK) {
             val selected = mode()
             val body = JSONObject().put("rt_eth_type", selected)
             var error: String? = null

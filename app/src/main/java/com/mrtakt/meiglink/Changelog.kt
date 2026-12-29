@@ -5,15 +5,26 @@ import android.widget.LinearLayout
 // Catatan perubahan. Tambahkan versi baru di paling atas setiap akan rilis.
 
 private val CHANGES = listOf(
+    "0.3.0" to listOf(
+        "Beranda baru: sinyal menyatu dengan operator, kecepatan menyatu dengan pemakaian data",
+        "Kartu Beranda bisa dipindah dengan tahan lalu geser",
+        "Tema Aurora, AMOLED, dan Material You dengan pilihan warna",
+        "Logo hitam putih dan splash screen beranimasi",
+        "Halaman login baru dengan foto router",
+        "Navigasi bawah dengan sorotan yang meluncur halus",
+        "Tampilan Speedtest dan Ping dirombak, dengan satu tombol mulai/henti",
+        "Pilihan server speedtest",
+        "Menu Ethernet menyesuaikan mode sambungan",
+        "Perbaikan: perangkat terakhir tidak tampil bila jumlahnya ganjil",
+        "Notifikasi perangkat baru dihapus"
+    ),
     "0.2.0" to listOf(
         "Logo dan ikon aplikasi baru",
         "Ping ke URL atau alamat IP mana saja",
-        "Notifikasi saat ada perangkat baru tersambung",
         "Nama panggilan untuk perangkat",
         "QR Wi-Fi untuk tamu",
         "Cari sinyal: grafik langsung dan bunyi untuk mencari posisi router",
         "Riwayat speedtest dan perbandingan per jam",
-        "Notifikasi HP untuk perangkat baru, juga saat aplikasi di latar belakang",
         "Navigasi dan layar terputus bergaya kaca buram",
         "Beranda disusun ulang",
         "Mode tampilan, restart, dan keluar pindah ke Menu",

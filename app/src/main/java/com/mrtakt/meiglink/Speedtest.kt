@@ -3,7 +3,6 @@ package com.mrtakt.meiglink
 import android.view.Gravity
 import android.widget.Button
 import android.widget.LinearLayout
-import android.widget.TextView
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
@@ -15,42 +14,57 @@ import kotlin.math.log10
 // Speedtest: mengukur kecepatan internet HP lewat router, memakai server publik Cloudflare
 
 private const val SERVER = "https://speed.cloudflare.com"
+
+/** Server uji unduh; file null berarti Cloudflare. Unggah selalu lewat Cloudflare. */
+private class TestServer(val key: String, val name: String, val file: String?)
+
+private val SERVERS = listOf(
+    TestServer("cloudflare", "Cloudflare", null),
+    TestServer("linode", "Linode SG", "http://speedtest.singapore.linode.com/100MB-singapore.bin"),
+    TestServer("hetzner_sg", "Hetzner SG", "https://sin-speed.hetzner.com/100MB.bin"),
+    TestServer("hetzner_de", "Hetzner DE", "https://fsn1-speed.hetzner.com/100MB.bin")
+)
 private const val TEST_MILLIS = 8000L
 
 private var running: AtomicBoolean? = null
 
 private fun connect(path: String): HttpURLConnection {
-    val c = URL(SERVER + path).openConnection() as HttpURLConnection
+    val address = if (path.startsWith("http")) path else SERVER + path
+    val c = URL(address).openConnection() as HttpURLConnection
     c.connectTimeout = 6000
     c.readTimeout = 10000
     c.setRequestProperty("User-Agent", APP_NAME)
     return c
 }
 
-private fun ping(): Long {
+private fun ping(server: TestServer): Long {
     val times = (0 until 5).map {
         val start = System.nanoTime()
-        val c = connect("/__down?bytes=0")
+        val c = connect(server.file ?: "/__down?bytes=0")
+        if (server.file != null) c.requestMethod = "HEAD"
         if (c.responseCode != 200) throw IOException("Server speedtest tidak menjawab")
-        c.inputStream.use { it.readBytes() }
+        if (server.file == null) c.inputStream.use { it.readBytes() }
         (System.nanoTime() - start) / 1_000_000
     }
     return times.sorted()[1]
 }
 
-private fun downloadLoop(bytes: AtomicLong, alive: () -> Boolean) {
+private fun downloadLoop(server: TestServer, bytes: AtomicLong, alive: () -> Boolean) {
     val buffer = ByteArray(32768)
     while (alive()) {
-        val c = connect("/__down?bytes=10000000")
+        val c = connect(server.file ?: "/__down?bytes=10000000")
         try {
-            c.inputStream.use { input ->
-                while (alive()) {
-                    val n = input.read(buffer)
-                    if (n < 0) break
-                    bytes.addAndGet(n.toLong())
+            val input = c.inputStream
+            while (alive()) {
+                val n = input.read(buffer)
+                if (n < 0) {
+                    input.close()
+                    break
                 }
+                bytes.addAndGet(n.toLong())
             }
         } finally {
+            // diputus langsung agar sisa file besar tidak ikut diunduh
             c.disconnect()
         }
     }
@@ -104,71 +118,109 @@ private fun measure(
 
 private fun mbps(value: Double) = String.format(Locale.US, "%.1f", value)
 
-fun MainActivity.speedtestPage() {
-    content.removeAllViews()
-    running?.set(true)
+/** Isi halaman Speedtest: lingkaran besar, tiga angka hasil, satu tombol mulai/henti. */
+fun MainActivity.speedTab(body: LinearLayout) {
+    var active: AtomicBoolean? = null
+    var server = SERVERS.firstOrNull { it.key == prefs.getString("speed_server", null) } ?: SERVERS[0]
+    val picker = card(body)
+    label(picker, "Server uji", 13f, Palette.muted)
+    val choices = column()
+    picker.addView(choices)
+    fun drawServers() {
+        choices.removeAllViews()
+        for (pair in SERVERS.chunked(2)) {
+            val line = LinearLayout(this)
+            for (item in pair) pill(line, item.name, item.key == server.key) {
+                if (active == null) {
+                    server = item
+                    prefs.edit().putString("speed_server", item.key).apply()
+                    drawServers()
+                }
+            }
+            choices.addView(line)
+        }
+    }
+    drawServers()
 
-    val gauge = card(content)
+    val gauge = card(body)
     val ring = RingView(this, 0f, Palette.accent, "0.0", "Mbps")
-    val size = LinearLayout.LayoutParams(dp(230), dp(230))
-    size.gravity = Gravity.CENTER_HORIZONTAL
-    gauge.addView(ring, size)
+    val side = LinearLayout.LayoutParams(dp(220), dp(220))
+    side.gravity = Gravity.CENTER_HORIZONTAL
+    gauge.addView(ring, side)
     val status = label(gauge, "Siap diuji", 14f, Palette.muted)
     status.gravity = Gravity.CENTER
 
-    val results = card(content)
-    val latency: TextView = row(results, Glyph.CLOCK, "Ping", "--")
-    val down = row(results, Glyph.DOWN, "Unduh", "--")
-    val up = row(results, Glyph.UP, "Unggah", "--")
-    val used = row(results, Glyph.DATA, "Data terpakai", "--")
+    val tiles = tileRow(body)
+    val latency = tile(tiles, Glyph.CLOCK, "Ping (ms)")
+    val down = tile(tiles, Glyph.DOWN, "Unduh (Mbps)")
+    val up = tile(tiles, Glyph.UP, "Unggah (Mbps)")
 
     lateinit var history: LinearLayout
-    var start: Button? = null
-    start = button(content, "Mulai speedtest", Palette.accent, Glyph.CHART) {
-        val cancel = AtomicBoolean(false)
-        running?.set(true)
-        running = cancel
-        start?.isEnabled = false
-        latency.text = "--"
-        down.text = "--"
-        up.text = "--"
-        used.text = "--"
-        val screen = screenId
-        // perbarui layar; berhenti sendiri bila pindah halaman
-        fun ui(change: () -> Unit) = runOnUiThread {
-            if (screen != screenId || isFinishing) cancel.set(true) else change()
-        }
-        fun show(value: Double, text: String) = ui {
-            val part = (log10(1 + value) / log10(301.0)).toFloat()
-            ring.update(part, Palette.accent, mbps(value), "Mbps")
-            status.text = text
-        }
-        Thread {
-            val result = runCatching {
-                ui { status.text = "Mengukur ping..." }
-                val ms = ping()
-                ui { latency.text = "$ms ms" }
-                val received = measure(3, 200_000_000, cancel, ::downloadLoop) { show(it, "Menguji unduh...") }
-                ui { down.text = "${mbps(received.first)} Mbps" }
-                val sent = measure(2, 60_000_000, cancel, ::uploadLoop) { show(it, "Menguji unggah...") }
-                ui {
-                    up.text = "${mbps(sent.first)} Mbps"
-                    used.text = size((received.second + sent.second).toDouble())
-                    if (!cancel.get()) {
+    lateinit var action: Button
+    action = button(body, "Mulai speedtest", Palette.accent, Glyph.CHART) {
+        val current = active
+        if (current != null) {
+            current.set(true)
+            action.isEnabled = false
+            status.text = "Menghentikan..."
+        } else {
+            val cancel = AtomicBoolean(false)
+            running?.set(true)
+            running = cancel
+            active = cancel
+            action.text = "Hentikan"
+            latency.text = "--"
+            down.text = "--"
+            up.text = "--"
+            val screen = screenId
+            // perbarui layar; berhenti sendiri bila pindah halaman
+            fun ui(change: () -> Unit) = runOnUiThread {
+                if (screen != screenId || isFinishing) cancel.set(true) else change()
+            }
+            fun show(value: Double, text: String) = ui {
+                if (cancel.get()) return@ui
+                val part = (log10(1 + value) / log10(301.0)).toFloat()
+                ring.update(part, Palette.accent, mbps(value), "Mbps")
+                status.text = text
+            }
+            Thread {
+                var summary = "Selesai"
+                val result = runCatching {
+                    ui { status.text = "Mengukur ping..." }
+                    val target = server
+                    val ms = ping(target)
+                    ui { latency.text = "$ms" }
+                    val received = measure(3, 200_000_000, cancel, { bytes, alive -> downloadLoop(target, bytes, alive) }) { show(it, "Menguji unduh...") }
+                    if (cancel.get()) return@runCatching
+                    ui { down.text = mbps(received.first) }
+                    val sent = measure(2, 60_000_000, cancel, ::uploadLoop) { show(it, "Menguji unggah...") }
+                    if (cancel.get()) return@runCatching
+                    summary = "Selesai \u00B7 data terpakai ${size((received.second + sent.second).toDouble())}"
+                    ui {
+                        up.text = mbps(sent.first)
                         addSpeedResult(ms, received.first, sent.first)
                         speedHistory(history)
                     }
                 }
-            }
-            ui {
-                start?.isEnabled = true
-                status.text = if (result.isSuccess) "Selesai"
-                else "Gagal. Pastikan internet aktif lalu coba lagi."
-            }
-        }.start()
+                ui {
+                    active = null
+                    action.text = "Mulai lagi"
+                    action.isEnabled = true
+                    status.text = when {
+                        cancel.get() -> "Dihentikan"
+                        result.isSuccess -> summary
+                        else -> "Gagal. Pastikan internet aktif lalu coba lagi."
+                    }
+                }
+            }.start()
+        }
     }
-    label(content, "Menguji lewat server Cloudflare dan memakai kuota data.", 12f, Palette.muted)
+    label(body, "Unggah selalu diuji lewat Cloudflare. Speedtest memakai kuota data.", 12f, Palette.muted)
     history = column()
-    content.addView(history)
+    body.addView(history)
     speedHistory(history)
+}
+
+fun stopSpeedtest() {
+    running?.set(true)
 }

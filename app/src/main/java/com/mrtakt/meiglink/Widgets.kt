@@ -2,8 +2,8 @@ package com.mrtakt.meiglink
 
 import android.animation.ValueAnimator
 import android.content.Context
+import android.os.Build
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.ColorFilter
 import android.graphics.LinearGradient
@@ -33,25 +33,96 @@ object Palette {
     var track = 0
     var accent = 0
     var dark = false
+    var fill = 0      // isi tombol dan kartu utama (teks putih di atasnya)
+    var fillEnd = 0
+    var glows = intArrayOf()
     val good = 0xFF12B886.toInt()
     val warn = 0xFFF59F00.toInt()
     val bad = 0xFFE5484D.toInt()
     val info = 0xFF4C6EF5.toInt()
 
-    fun apply(dark: Boolean) {
+    /** Pilihan warna: kunci, nama, warna dasar. */
+    val colors = listOf(
+        Triple("green", "Hijau", 0xFF0CA678.toInt()),
+        Triple("blue", "Biru", 0xFF1C7ED6.toInt()),
+        Triple("purple", "Ungu", 0xFF7048E8.toInt()),
+        Triple("orange", "Oranye", 0xFFD9480F.toInt()),
+        Triple("pink", "Merah muda", 0xFFD6336C.toInt())
+    )
+
+    /** Campur dua warna; part adalah porsi warna pertama. */
+    private fun mix(color: Int, base: Int, part: Float): Int {
+        fun channel(shift: Int) =
+            (((color shr shift) and 0xFF) * part + ((base shr shift) and 0xFF) * (1 - part)).toInt()
+        return (0xFF shl 24) or (channel(16) shl 16) or (channel(8) shl 8) or channel(0)
+    }
+
+    private fun alpha(color: Int, value: Int) = (color and 0x00FFFFFF) or (value shl 24)
+
+    fun apply(dark: Boolean, style: String, colorKey: String, context: Context) {
         this.dark = dark
         fun pick(night: Long, day: Long) = (if (dark) night else day).toInt()
-        bgTop = pick(0xFF08140F, 0xFFDFF5EC)
-        bgBottom = pick(0xFF0C1022, 0xFFE8ECFB)
+        val seed = colors.firstOrNull { it.first == colorKey }?.third ?: colors[0].third
+        val black = 0xFF050708.toInt()
+        val white = 0xFFFFFFFF.toInt()
+
+        // dasar gaya kaca (Aurora), diwarnai sesuai pilihan
+        bgTop = if (dark) mix(seed, black, 0.11f) else mix(seed, white, 0.14f)
+        bgBottom = if (dark) mix(seed, black, 0.04f) else mix(seed, white, 0.06f)
         card = pick(0x24FFFFFF, 0xD9FFFFFF)
         cardEnd = pick(0x0DFFFFFF, 0x8CFFFFFF)
         bg = pick(0x17FFFFFF, 0x12143D30)
         border = pick(0x33FFFFFF, 0xE6FFFFFF)
-        solid = pick(0xF51B2229, 0xF7FFFFFF)
+        solid = if (dark) alpha(mix(seed, 0xFF161A1C.toInt(), 0.1f), 0xF5) else 0xF7FFFFFF.toInt()
         text = pick(0xFFEFF4F2, 0xFF10201B)
         muted = pick(0xFF9DABB3, 0xFF5B6B72)
         track = pick(0x26FFFFFF, 0x17143D30)
-        accent = 0xFF0CA678.toInt()
+        accent = if (dark) mix(seed, white, 0.85f) else seed
+        fill = alpha(seed, 0xF2)
+        fillEnd = alpha(mix(seed, black, 0.7f), 0xD9)
+        glows = IntArray(3) { seed and 0x00FFFFFF }
+
+        if (style == "amoled" && dark) {
+            // hitam pekat tanpa pendar agar hemat baterai di layar AMOLED
+            bgTop = 0xFF000000.toInt()
+            bgBottom = bgTop
+            card = 0xFF101213.toInt()
+            cardEnd = card
+            bg = 0xFF1B1E20.toInt()
+            border = 0xFF212527.toInt()
+            solid = 0xFF151718.toInt()
+            glows = intArrayOf()
+        }
+        if (style == "you") {
+            // Material You: permukaan rata bernuansa warna pilihan, tanpa kaca
+            bgTop = if (dark) mix(seed, 0xFF111213.toInt(), 0.06f) else mix(seed, white, 0.04f)
+            bgBottom = bgTop
+            card = if (dark) mix(seed, 0xFF1C1D1F.toInt(), 0.12f) else mix(seed, white, 0.11f)
+            cardEnd = card
+            bg = if (dark) mix(seed, 0xFF2A2C2E.toInt(), 0.2f) else mix(seed, white, 0.2f)
+            border = 0
+            solid = card
+            fill = seed
+            fillEnd = seed
+            glows = intArrayOf()
+            if (colorKey == "wallpaper" && Build.VERSION.SDK_INT >= 31) wallpaper(dark, context)
+        }
+    }
+
+    /** Warna diambil dari wallpaper HP (Android 12 ke atas). */
+    private fun wallpaper(dark: Boolean, context: Context) {
+        fun color(night: Int, day: Int) = context.getColor(if (dark) night else day)
+        bgTop = color(android.R.color.system_neutral1_900, android.R.color.system_neutral1_10)
+        bgBottom = bgTop
+        card = color(android.R.color.system_neutral1_800, android.R.color.system_accent1_50)
+        cardEnd = card
+        bg = color(android.R.color.system_neutral2_700, android.R.color.system_accent2_100)
+        solid = card
+        text = color(android.R.color.system_neutral1_50, android.R.color.system_neutral1_900)
+        muted = color(android.R.color.system_neutral2_300, android.R.color.system_neutral2_600)
+        accent = color(android.R.color.system_accent1_400, android.R.color.system_accent1_600)
+        fill = context.getColor(android.R.color.system_accent1_600)
+        fillEnd = fill
     }
 }
 
@@ -73,12 +144,14 @@ class Backdrop : Drawable() {
                 val alpha = if (Palette.dark) 0x55000000 else 0x66000000
                 return RadialGradient(x, y, r, color or alpha, color, Shader.TileMode.CLAMP)
             }
-            shaders = listOf(
-                LinearGradient(0f, 0f, 0f, h, Palette.bgTop, Palette.bgBottom, Shader.TileMode.CLAMP),
-                glow(w * 0.05f, h * 0.12f, w * 0.75f, 0x0020C997),
-                glow(w, h * 0.45f, w * 0.7f, 0x004C6EF5),
-                glow(w * 0.15f, h * 0.88f, w * 0.8f, 0x007950F2)
+            val spots = listOf(
+                Triple(w * 0.05f, h * 0.12f, w * 0.75f),
+                Triple(w, h * 0.45f, w * 0.7f),
+                Triple(w * 0.15f, h * 0.88f, w * 0.8f)
             )
+            shaders = listOf<Shader>(
+                LinearGradient(0f, 0f, 0f, h, Palette.bgTop, Palette.bgBottom, Shader.TileMode.CLAMP)
+            ) + Palette.glows.mapIndexed { i, color -> glow(spots[i].first, spots[i].second, spots[i].third, color) }
         }
         for (shader in shaders) {
             paint.shader = shader
@@ -180,10 +253,9 @@ class RingView(
     }
 }
 
-/** Logo MeigLink dari res/drawable-nodpi/logo.png. */
+/** Logo MeigLink hitam putih: mengikuti warna teks (hitam di mode terang, putih di mode gelap). */
 class LogoView(context: Context) : View(context) {
-    private val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
-    private val logo = BitmapFactory.decodeResource(context.resources, R.drawable.logo)
+    private val logo = context.getDrawable(R.drawable.logo_mark)!!.mutate().apply { setTint(Palette.text) }
 
     init {
         contentDescription = "Logo MeigLink"
@@ -193,7 +265,8 @@ class LogoView(context: Context) : View(context) {
         val side = min(width, height).toFloat()
         val left = (width - side) / 2
         val top = (height - side) / 2
-        canvas.drawBitmap(logo, null, RectF(left, top, left + side, top + side), paint)
+        logo.setBounds(left.toInt(), top.toInt(), (left + side).toInt(), (top + side).toInt())
+        logo.draw(canvas)
     }
 }
 
