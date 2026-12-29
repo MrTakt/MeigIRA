@@ -2,9 +2,7 @@ package com.mrtakt.meiglink
 
 import android.view.ViewGroup
 import android.widget.FrameLayout
-import android.content.pm.PackageManager
 import android.content.Intent
-import android.Manifest
 import android.animation.ObjectAnimator
 import android.animation.ValueAnimator
 import android.content.res.ColorStateList
@@ -19,6 +17,9 @@ import android.widget.Button
 import android.widget.CheckBox
 import android.widget.ProgressBar
 import android.widget.LinearLayout
+import android.text.SpannableString
+import android.text.Spanned
+import android.text.style.ForegroundColorSpan
 import android.widget.ScrollView
 import android.view.animation.PathInterpolator
 import android.widget.TextView
@@ -31,14 +32,11 @@ class MainActivity : BaseActivity() {
     companion object {
         private var page = Page.HOME
         private var offline = false
-        var foreground = false // aplikasi sedang terlihat
             private set
-        private var askedNotice = false
     }
 
     var visible = false
         private set
-    private var watching = false
     private var homeBusy = false
     private var home: HomeViews? = null
     var statDays = 7
@@ -52,17 +50,6 @@ class MainActivity : BaseActivity() {
         override fun run() {
             if (router != null && page == Page.DEVICES) refreshDevices()
             handler.postDelayed(this, 8000)
-        }
-    }
-
-    // memeriksa apakah ada perangkat baru selama aplikasi terbuka
-    private val watcher = object : Runnable {
-        override fun run() {
-            if (router != null && !watching) {
-                watching = true
-                watchNewDevices { watching = false }
-            }
-            handler.postDelayed(this, 15000)
         }
     }
 
@@ -156,29 +143,25 @@ class MainActivity : BaseActivity() {
         }
         window.decorView.systemUiVisibility = flags
         if (router == null) showLogin(savedInstanceState == null) else open(page)
+        // hanya saat aplikasi baru dibuka, bukan saat ganti tema
+        if (savedInstanceState == null) showSplash()
         checkUpdateOnStart()
     }
 
     override fun onResume() {
         super.onResume()
         visible = true
-        foreground = true
-        syncMonitor()
         handler.removeCallbacks(heartbeat)
         handler.post(heartbeat)
         handler.removeCallbacks(deviceRefresh)
         handler.postDelayed(deviceRefresh, 8000)
-        handler.removeCallbacks(watcher)
-        handler.postDelayed(watcher, 3000)
         if (router != null && page == Page.HOME) startHome()
     }
 
     override fun onPause() {
         visible = false
-        foreground = false
         handler.removeCallbacks(heartbeat)
         handler.removeCallbacks(deviceRefresh)
-        handler.removeCallbacks(watcher)
         handler.removeCallbacks(refresh)
         handler.removeCallbacks(tick)
         super.onPause()
@@ -252,7 +235,6 @@ class MainActivity : BaseActivity() {
                 handler.removeCallbacks(deviceRefresh)
                 handler.postDelayed(deviceRefresh, 8000)
                 open(Page.HOME)
-                syncMonitor()
             }
         }
         enter = button(c, "Masuk", Palette.accent) { signIn() }
@@ -262,33 +244,8 @@ class MainActivity : BaseActivity() {
         if (auto && saved != null) signIn()
     }
 
-    /** Nyalakan atau matikan pemantauan latar belakang sesuai pengaturan. */
-    fun syncMonitor() {
-        val service = Intent(this, MonitorService::class.java)
-        if (router == null || !prefs.getBoolean(NOTIFY, true)) {
-            stopService(service)
-            return
-        }
-        if (Build.VERSION.SDK_INT >= 33 && !askedNotice &&
-            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
-        ) {
-            askedNotice = true
-            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1)
-        }
-        runCatching {
-            if (Build.VERSION.SDK_INT >= 26) startForegroundService(service) else startService(service)
-        }
-    }
-
-    /** Dibuka dari notifikasi perangkat baru. */
-    override fun onNewIntent(intent: Intent) {
-        super.onNewIntent(intent)
-        if (intent.getBooleanExtra(EXTRA_DEVICES, false) && router != null) open(Page.DEVICES)
-    }
-
     fun logout() {
         router = null
-        stopService(Intent(this, MonitorService::class.java))
         page = Page.HOME
         showLogin(false)
     }
@@ -554,20 +511,20 @@ class MainActivity : BaseActivity() {
         return value
     }
 
-    /** Satu angka kecepatan besar di dalam kartu utama. */
+    /** Satu angka kecepatan besar di kartu pemakaian data. */
     private fun speed(parent: LinearLayout, glyph: Glyph, name: String): TextView {
         val box = column()
-        box.background = rounded(0x26FFFFFF, dp(16))
+        box.background = rounded(Palette.bg, dp(16))
         box.setPadding(dp(12), dp(10), dp(12), dp(10))
         val head = LinearLayout(this)
         head.gravity = Gravity.CENTER_VERTICAL
-        icon(head, glyph, Color.WHITE, 16)
-        label(head, name, 12f, 0xD9FFFFFF.toInt())
+        icon(head, glyph, Palette.accent, 16)
+        label(head, name, 12f, Palette.muted)
         box.addView(head)
-        val value = label(box, "--", 22f, Color.WHITE, true)
+        val value = label(box, "--", 22f, bold = true)
         value.setSingleLine(true)
         val lp = LinearLayout.LayoutParams(0, WRAP, 1f)
-        lp.setMargins(dp(4), dp(10), dp(4), 0)
+        lp.setMargins(dp(4), 0, dp(4), dp(10))
         parent.addView(box, lp)
         return value
     }
@@ -576,7 +533,7 @@ class MainActivity : BaseActivity() {
         content.removeAllViews()
         val soft = 0xD9FFFFFF.toInt()
 
-        // kartu utama: status sambungan dan kecepatan saat ini
+        // kartu utama: operator, jenis jaringan, dan kualitas sinyal
         val hero = card(content, Palette.accent)
         hero.tag = "status"
         val head = LinearLayout(this)
@@ -589,11 +546,28 @@ class MainActivity : BaseActivity() {
         loading.indeterminateTintList = ColorStateList.valueOf(Color.WHITE)
         head.addView(loading, LinearLayout.LayoutParams(dp(24), dp(24)))
         hero.addView(head)
-        val speeds = LinearLayout(this)
-        val down = speed(speeds, Glyph.DOWN, "Unduh")
-        val up = speed(speeds, Glyph.UP, "Unggah")
-        hero.addView(speeds)
-        pressable(hero) { open(Page.SPEEDTEST) }
+        val verdict = label(hero, "--", 16f, Color.WHITE, true)
+        val cells = listOf("RSRP (dBm)", "RSRQ (dB)", "SNR (dB)", "SINR (dB)")
+        val signal = mutableListOf<SignalCell>()
+        for (pair in cells.chunked(2)) {
+            val r = LinearLayout(this)
+            for (name in pair) {
+                val box = column()
+                box.background = rounded(0x26FFFFFF, dp(16))
+                box.setPadding(dp(12), dp(8), dp(12), dp(8))
+                label(box, name, 12f, soft)
+                val value = label(box, "--", 20f, Color.WHITE, true)
+                val bar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal)
+                bar.max = 100
+                box.addView(bar, LinearLayout.LayoutParams(MATCH, dp(8)))
+                signal.add(SignalCell(value, bar))
+                val lp = LinearLayout.LayoutParams(0, WRAP, 1f)
+                lp.setMargins(dp(4), dp(4), dp(4), dp(4))
+                r.addView(box, lp)
+            }
+            hero.addView(r)
+        }
+        pressable(hero) { open(Page.SIGNAL) }
 
         // perangkat tersambung dan lama terhubung
         val summary = card(content)
@@ -608,37 +582,14 @@ class MainActivity : BaseActivity() {
         summary.addView(line)
         pressable(summary) { open(Page.DEVICES) }
 
-        // kualitas sinyal dengan kesimpulan besar
-        val radio = card(content)
-        radio.tag = "signal"
-        heading(radio, Glyph.TOWER, "Sinyal seluler")
-        val verdict = label(radio, "--", 24f, bold = true)
-        val cells = listOf("RSRP (dBm)", "RSRQ (dB)", "SNR (dB)", "SINR (dB)")
-        val signal = mutableListOf<SignalCell>()
-        for (pair in cells.chunked(2)) {
-            val r = LinearLayout(this)
-            for (name in pair) {
-                val box = column()
-                box.background = rounded(Palette.bg, dp(16))
-                box.setPadding(dp(12), dp(8), dp(12), dp(8))
-                label(box, name, 12f, Palette.muted)
-                val value = label(box, "--", 20f, bold = true)
-                val bar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal)
-                bar.max = 100
-                box.addView(bar, LinearLayout.LayoutParams(MATCH, dp(8)))
-                signal.add(SignalCell(value, bar))
-                val lp = LinearLayout.LayoutParams(0, WRAP, 1f)
-                lp.setMargins(dp(4), dp(4), dp(4), dp(4))
-                r.addView(box, lp)
-            }
-            radio.addView(r)
-        }
-        pressable(radio) { open(Page.SIGNAL) }
-
         // pemakaian data: lingkaran di kiri, angka di kanan
         val data = card(content)
         data.tag = "usage"
         heading(data, Glyph.DATA, "Pemakaian data")
+        val speeds = LinearLayout(this)
+        val down = speed(speeds, Glyph.DOWN, "Unduh")
+        val up = speed(speeds, Glyph.UP, "Unggah")
+        data.addView(speeds)
         val body = LinearLayout(this)
         body.gravity = Gravity.CENTER_VERTICAL
         val usage = RingView(this, 0f, Palette.accent, "--", "Hari ini")
@@ -745,13 +696,18 @@ class MainActivity : BaseActivity() {
         val values = signalValues(d)
         // kesimpulan dari RSRP (kuat sinyal) dan SNR (kebersihan sinyal)
         val quality = (values[0].quality + values[2].quality) / 2
-        v.verdict.text = when {
+        val summary = when {
             values[0].text == "--" -> "Tidak ada data"
             quality >= 0.6f -> "Sinyal bagus"
             quality >= 0.35f -> "Sinyal cukup"
             else -> "Sinyal lemah"
         }
-        v.verdict.setTextColor(if (values[0].text == "--") Palette.muted else qualityColor(quality))
+        // titik berwarna menandai mutu; teksnya tetap putih agar terbaca di kartu utama
+        val marked = SpannableString("\u25CF  $summary")
+        if (values[0].text != "--") {
+            marked.setSpan(ForegroundColorSpan(qualityColor(quality)), 0, 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        }
+        v.verdict.text = marked
         values.forEachIndexed { i, s ->
             val cell = v.signal[i]
             cell.value.text = s.text

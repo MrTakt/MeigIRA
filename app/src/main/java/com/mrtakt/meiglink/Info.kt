@@ -146,7 +146,6 @@ private fun keepRecent(result: Devices): List<Device> {
 private fun MainActivity.renderDevices(result: Devices) {
     val list = keepRecent(result)
     val online = list.count { !it.away }
-    notifyToggle()
     label(content, "$online perangkat tersambung. Tekan kartu untuk detail dan ganti nama.", 13f, Palette.muted)
     var line = LinearLayout(this)
     list.forEachIndexed { i, device ->

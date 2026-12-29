@@ -4,7 +4,6 @@ import android.animation.ValueAnimator
 import android.content.Context
 import android.os.Build
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.ColorFilter
 import android.graphics.LinearGradient
@@ -254,10 +253,9 @@ class RingView(
     }
 }
 
-/** Logo MeigLink dari res/drawable-nodpi/logo.png. */
+/** Logo MeigLink hitam putih: mengikuti warna teks (hitam di mode terang, putih di mode gelap). */
 class LogoView(context: Context) : View(context) {
-    private val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
-    private val logo = BitmapFactory.decodeResource(context.resources, R.drawable.logo)
+    private val logo = context.getDrawable(R.drawable.logo_mark)!!.mutate().apply { setTint(Palette.text) }
 
     init {
         contentDescription = "Logo MeigLink"
@@ -267,7 +265,8 @@ class LogoView(context: Context) : View(context) {
         val side = min(width, height).toFloat()
         val left = (width - side) / 2
         val top = (height - side) / 2
-        canvas.drawBitmap(logo, null, RectF(left, top, left + side, top + side), paint)
+        logo.setBounds(left.toInt(), top.toInt(), (left + side).toInt(), (top + side).toInt())
+        logo.draw(canvas)
     }
 }
 
