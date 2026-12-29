@@ -13,7 +13,7 @@ android {
         targetSdk 34
         // nomor versi naik otomatis pada tiap build di GitHub
         versionCode 100 + (System.getenv("GITHUB_RUN_NUMBER") ?: "0").toInteger()
-        versionName "0.2.0"
+        versionName "0.3.0"
     }
     signingConfigs {
         tetap {
