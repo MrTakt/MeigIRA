@@ -1,5 +1,8 @@
 package com.mrtakt.meiglink
 
+import kotlin.math.abs
+import android.view.animation.DecelerateInterpolator
+import android.view.MotionEvent
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.content.Intent
@@ -28,6 +31,8 @@ import android.widget.TextView
 import org.json.JSONObject
 import java.util.Calendar
 import java.util.Locale
+
+private val TABS = listOf(Page.HOME, Page.DEVICES, Page.MENU, Page.SETTINGS)
 
 /** Kerangka aplikasi: login, navigasi, dan Beranda. */
 class MainActivity : BaseActivity() {
@@ -179,18 +184,59 @@ class MainActivity : BaseActivity() {
         }
     }
 
+    // Geser kiri atau kanan untuk berpindah antar menu utama, urutannya sama dengan navigasi bawah
+    private var touchX = 0f
+    private var touchY = 0f
+    private var swiping = false
+    private var oneFinger = true
+
+    override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+        val dx = event.x - touchX
+        val dy = event.y - touchY
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                touchX = event.x
+                touchY = event.y
+                swiping = false
+                oneFinger = true
+            }
+            MotionEvent.ACTION_POINTER_DOWN -> oneFinger = false
+            // gerakan cepat saja, supaya tahan-geser kartu Beranda tidak terganggu
+            MotionEvent.ACTION_MOVE -> if (!swiping && oneFinger && router != null && !page.inMenu && !offline &&
+                event.eventTime - event.downTime < 350 && abs(dx) > dp(32) && abs(dx) > abs(dy) * 2
+            ) {
+                swiping = true
+                val cancel = MotionEvent.obtain(event)
+                cancel.action = MotionEvent.ACTION_CANCEL
+                super.dispatchTouchEvent(cancel)
+                cancel.recycle()
+            }
+            MotionEvent.ACTION_UP -> if (swiping) {
+                swiping = false
+                val next = TABS.indexOf(page) + if (dx < 0) 1 else -1
+                if (abs(dx) > dp(64) && next in TABS.indices) {
+                    open(TABS[next])
+                    content.translationX = if (dx < 0) dp(80).toFloat() else -dp(80).toFloat()
+                    content.animate().translationX(0f).setDuration(250).setStartDelay(0)
+                        .setInterpolator(DecelerateInterpolator()).start()
+                }
+                return true
+            }
+        }
+        return if (swiping) true else super.dispatchTouchEvent(event)
+    }
+
     /** Foto router dalam bingkai terang, seperti foto produk. */
-    fun routerPhoto(parent: LinearLayout, height: Int) {
+    fun routerPhoto(parent: LinearLayout, height: Int, caption: Boolean = true) {
         val frame = column()
         frame.gravity = Gravity.CENTER_HORIZONTAL
-        frame.background = glass(dp(24), Color.WHITE, 0xFFE4E8EC.toInt())
-        frame.setPadding(dp(16), dp(12), dp(16), dp(12))
+        frame.setPadding(dp(16), dp(4), dp(16), dp(4))
         val photo = ImageView(this)
         photo.setImageResource(R.drawable.router)
         photo.scaleType = ImageView.ScaleType.FIT_CENTER
         photo.contentDescription = "Router Internet Rakyat"
         frame.addView(photo, LinearLayout.LayoutParams(MATCH, dp(height)))
-        label(frame, "MeiG SRT838CX  \u00B7  5G", 12f, 0xFF4A545C.toInt(), true).gravity = Gravity.CENTER
+        if (caption) label(frame, "MeiG SRT838CX  \u00B7  5G", 12f, Palette.muted, true).gravity = Gravity.CENTER
         val lp = LinearLayout.LayoutParams(MATCH, WRAP)
         lp.setMargins(0, dp(4), 0, dp(12))
         parent.addView(frame, lp)
@@ -209,25 +255,23 @@ class MainActivity : BaseActivity() {
         val l = column()
         l.gravity = Gravity.CENTER_VERTICAL
         l.setPadding(dp(28), dp(24), dp(28), dp(24))
-        // judul ringkas: logo di samping nama
-        val brand = LinearLayout(this)
-        brand.gravity = Gravity.CENTER_VERTICAL
-        brand.setPadding(dp(4), 0, 0, dp(12))
-        brand.addView(LogoView(this), LinearLayout.LayoutParams(dp(52), dp(52)))
-        val names = column()
-        names.setPadding(dp(12), 0, 0, 0)
-        label(names, APP_NAME, 28f, bold = true)
-        label(names, "Kelola router MeiG Anda", 13f, Palette.muted)
-        brand.addView(names, LinearLayout.LayoutParams(0, WRAP, 1f))
-        l.addView(brand)
-        routerPhoto(l, 130)
+        // identitas aplikasi di tengah, lalu perangkat, lalu formulir
+        val logo = LinearLayout.LayoutParams(dp(60), dp(60))
+        logo.gravity = Gravity.CENTER_HORIZONTAL
+        l.addView(LogoView(this), logo)
+        label(l, APP_NAME, 28f, bold = true).gravity = Gravity.CENTER
+        label(l, "Manajemen Router MeiG SRT838CX", 13f, Palette.muted).gravity = Gravity.CENTER
+        routerPhoto(l, 140, caption = false)
         val c = card(l)
+        c.setPadding(dp(20), dp(18), dp(20), dp(16))
+        label(c, "Masuk ke Router", 18f, bold = true)
+        label(c, "Gunakan akun administrator perangkat Anda.", 13f, Palette.muted).setPadding(0, 0, 0, dp(10))
         val saved = SecretStore.load(prefs)
-        val host = input(c, "Alamat router", prefs.getString("host", null) ?: "192.168.1.1")
-        val user = input(c, "Username", prefs.getString("user", null) ?: "admin")
-        val pass = input(c, "Password", saved.orEmpty(), secret = true)
+        val host = input(c, "Alamat Router", prefs.getString("host", null) ?: "192.168.1.1")
+        val user = input(c, "Nama Pengguna", prefs.getString("user", null) ?: "admin")
+        val pass = input(c, "Kata Sandi", saved.orEmpty(), secret = true)
         val remember = CheckBox(this)
-        remember.text = "Ingat password"
+        remember.text = "Simpan kata sandi"
         remember.setTextColor(Palette.text)
         remember.isChecked = saved != null || !prefs.getBoolean("forget", false)
         c.addView(remember)
@@ -248,7 +292,7 @@ class MainActivity : BaseActivity() {
                 busy = false
                 enter.text = "Masuk"
             }) {
-                if (keep && !SecretStore.save(prefs, secret)) toast("Password tidak bisa disimpan di HP ini")
+                if (keep && !SecretStore.save(prefs, secret)) toast("Kata sandi tidak dapat disimpan di perangkat ini.")
                 router = client
                 offline = false
                 handler.removeCallbacks(heartbeat)
@@ -259,7 +303,7 @@ class MainActivity : BaseActivity() {
             }
         }
         enter = button(c, "Masuk", Palette.accent) { signIn() }
-        label(c, "Tidak menemukan username dan password? Cek bagian bawah router.", 12f, Palette.muted).gravity = Gravity.CENTER
+        label(c, "Tidak mengetahui nama pengguna dan kata sandi? Periksa label di bagian bawah router.", 12f, Palette.muted).gravity = Gravity.CENTER
         val only = label(l, ONLY_FOR, 12f, Palette.muted)
         only.gravity = Gravity.CENTER
         scroll.addView(l)
@@ -367,7 +411,7 @@ class MainActivity : BaseActivity() {
 
     /** Navigasi bawah: ikon diam, sorotan di belakangnya meluncur ke menu yang dipilih. */
     private fun navigation(selected: Page): FrameLayout {
-        val items = listOf(Page.HOME, Page.DEVICES, Page.MENU, Page.SETTINGS)
+        val items = TABS
         val index = items.indexOf(selected).coerceAtLeast(0)
         val from = if (navIndex < 0) index else navIndex
         navIndex = index
@@ -415,9 +459,10 @@ class MainActivity : BaseActivity() {
     fun menuPage() {
         content.removeAllViews()
         val groups = listOf(
-            "Seluler" to listOf(Page.STATS, Page.LIMIT, Page.SIGNAL, Page.CONNECTION, Page.MOBILE, Page.APN, Page.FINDER),
-            "Wi-Fi" to listOf(Page.WIFI, Page.WIFI_ADVANCED, Page.WPS, Page.MAC_FILTER, Page.WIFI_QR),
-            "Jaringan" to listOf(Page.ACCESS, Page.ETHERNET, Page.DHCP, Page.UPNP, Page.VPN, Page.SNTP, Page.SPEEDTEST, Page.PING, Page.DEVICE_INFO)
+            "Seluler dan Sinyal" to listOf(Page.SIGNAL, Page.CONNECTION, Page.STATS, Page.LIMIT, Page.MOBILE, Page.APN),
+            "Wi-Fi" to listOf(Page.WIFI, Page.WIFI_ADVANCED, Page.WPS, Page.MAC_FILTER),
+            "Jaringan dan Sistem" to listOf(Page.ETHERNET, Page.DHCP, Page.ACCESS, Page.UPNP, Page.VPN, Page.SNTP),
+            "Alat dan Diagnostik" to listOf(Page.SPEEDTEST, Page.PING, Page.FINDER, Page.WIFI_QR, Page.DEVICE_INFO)
         )
         for ((name, items) in groups) {
             val c = card(content)
@@ -449,7 +494,7 @@ class MainActivity : BaseActivity() {
 
     /** Lingkaran warna; Material You juga bisa mengikuti wallpaper. */
     private fun colorPicker(parent: LinearLayout, you: Boolean) {
-        label(parent, "Warna", 13f, Palette.muted)
+        label(parent, "Warna Aksen", 13f, Palette.muted)
         val wallpaper = you && Build.VERSION.SDK_INT >= 31
         var chosen = prefs.getString("color", null) ?: if (you) "wallpaper" else "green"
         if (chosen == "wallpaper" && !wallpaper) chosen = "green"
@@ -482,10 +527,11 @@ class MainActivity : BaseActivity() {
     /** Mode tampilan, restart, dan keluar di bagian paling bawah Menu. */
     private fun menuFooter() {
         val theme = card(content)
+        label(theme, "Tampilan", 16f, bold = true)
         val line = LinearLayout(this)
         line.gravity = Gravity.CENTER_VERTICAL
         val dark = Palette.dark
-        val title = label(line, if (dark) "Mode gelap" else "Mode terang", 16f, bold = true)
+        val title = label(line, if (dark) "Mode gelap" else "Mode terang", 14f)
         title.layoutParams = LinearLayout.LayoutParams(0, WRAP, 1f)
         for ((night, glyph) in listOf(false to Glyph.SUN, true to Glyph.MOON)) {
             val active = night == dark
@@ -504,7 +550,7 @@ class MainActivity : BaseActivity() {
             line.addView(b, lp)
         }
         theme.addView(line)
-        label(theme, "Tema", 13f, Palette.muted)
+        label(theme, "Gaya Tema", 13f, Palette.muted)
         val styles = LinearLayout(this)
         val current = prefs.getString("style", "aurora")
         val options = mutableListOf("aurora" to "Aurora", "amoled" to "AMOLED")
@@ -519,7 +565,8 @@ class MainActivity : BaseActivity() {
         colorPicker(theme, current == "you")
 
         val c = card(content)
-        button(c, "Restart router", Palette.bad, Glyph.RESTART) {
+        label(c, "Sistem", 16f, bold = true)
+        button(c, "Restart Router", Palette.bad, Glyph.RESTART) {
             save("Restart router sekarang? Pengaturan tidak dihapus.", { it.write("reboot") })
         }
         button(c, "Keluar", Palette.text, Glyph.LOGOUT) { logout() }
