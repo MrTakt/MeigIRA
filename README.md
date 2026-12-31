@@ -41,7 +41,7 @@ Pantau sinyal, atur Wi-Fi, dan lihat siapa saja yang tersambung tanpa membuka br
 | ⚡ | **Speedtest dan Ping** | Uji unduh, unggah, dan ping, lengkap dengan riwayat |
 | 🎯 | **Cari sinyal** | Bantu menentukan posisi router terbaik |
 | ⏰ | **Restart otomatis** | Restart router sesuai jam dan hari; HP harus tersambung ke Wi-Fi router |
-| 🎨 | **Tema** | Aurora, AMOLED, Material You, dan Neo-Brutalism, mode terang atau gelap |
+| 🎨 | **Tema** | Aurora (kaca), AMOLED, Pelangi (Material You), dan Komet (Neo-Brutalism); mode terang, gelap, atau ikut sistem |
 
 <details>
 <summary><b>Lihat semua fitur</b></summary>

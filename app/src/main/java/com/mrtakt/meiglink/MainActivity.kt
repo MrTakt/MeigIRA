@@ -1,5 +1,6 @@
 package com.mrtakt.meiglink
 
+import android.content.res.Configuration
 import android.graphics.Canvas
 import android.graphics.Bitmap
 import kotlin.math.abs
@@ -134,7 +135,13 @@ class MainActivity : BaseActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         val style = prefs.getString("style", "aurora") ?: "aurora"
-        val dark = style == "amoled" || prefs.getBoolean("dark", false)
+        // bila tema HP berubah, Android membuat ulang layar sehingga warnanya ikut berganti
+        val night = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
+        val dark = style == "amoled" || when (themeMode()) {
+            "dark" -> true
+            "light" -> false
+            else -> night
+        }
         setTheme(
             if (dark) android.R.style.Theme_DeviceDefault_NoActionBar
             else android.R.style.Theme_DeviceDefault_Light_NoActionBar
@@ -600,30 +607,32 @@ class MainActivity : BaseActivity() {
     /** Menu ringkas: tiga kelompok, empat ikon per baris. */
     fun menuPage() {
         content.removeAllViews()
+        // tiap kelompok berjumlah genap agar dua kolomnya selalu penuh
         val groups = listOf(
             "Seluler dan Sinyal" to listOf(Page.SIGNAL, Page.CONNECTION, Page.STATS, Page.LIMIT, Page.MOBILE, Page.APN),
-            "Wi-Fi" to listOf(Page.WIFI, Page.WIFI_ADVANCED, Page.WPS, Page.MAC_FILTER),
-            "Jaringan dan Sistem" to listOf(Page.ETHERNET, Page.DHCP, Page.ACCESS, Page.UPNP, Page.VPN, Page.SNTP, Page.AUTO_RESTART),
-            "Alat dan Diagnostik" to listOf(Page.SPEEDTEST, Page.PING, Page.FINDER, Page.WIFI_QR, Page.DEVICE_INFO)
+            "Wi-Fi dan Akses" to listOf(Page.WIFI, Page.WIFI_ADVANCED, Page.WIFI_QR, Page.WPS, Page.MAC_FILTER, Page.ACCESS),
+            "Jaringan dan Sistem" to listOf(Page.ETHERNET, Page.DHCP, Page.UPNP, Page.VPN, Page.SNTP, Page.DEVICE_INFO),
+            "Alat" to listOf(Page.SPEEDTEST, Page.PING, Page.FINDER, Page.AUTO_RESTART)
         )
+        var number = 0
         for ((name, items) in groups) {
             val c = card(content)
-            c.setPadding(dp(8), dp(12), dp(8), dp(6))
+            c.setPadding(dp(10), dp(12), dp(10), dp(8))
             sectionTitle(c, name)
-            for (line in items.chunked(4)) {
+            for (line in items.chunked(2)) {
                 val r = LinearLayout(this)
                 for (item in line) {
-                    val box = column()
-                    box.gravity = Gravity.CENTER_HORIZONTAL
-                    box.setPadding(dp(2), dp(6), dp(2), dp(6))
-                    menuIcon(box, item.glyph, items.indexOf(item))
-                    val text = label(box, item.title, 11f)
-                    text.gravity = Gravity.CENTER
+                    val box = LinearLayout(this)
+                    box.gravity = Gravity.CENTER_VERTICAL
+                    box.setPadding(dp(4), dp(6), dp(2), dp(6))
+                    menuIcon(box, item.glyph, number++)
+                    val text = label(box, item.title, 13f)
+                    text.setPadding(dp(10), 0, 0, 0)
                     text.maxLines = 2
+                    text.layoutParams = LinearLayout.LayoutParams(0, WRAP, 1f)
                     pressable(box) { open(item) }
-                    r.addView(box, LinearLayout.LayoutParams(0, WRAP, 1f))
+                    r.addView(box, LinearLayout.LayoutParams(0, dp(56), 1f))
                 }
-                repeat(4 - line.size) { r.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f)) }
                 c.addView(r)
             }
         }
@@ -661,6 +670,13 @@ class MainActivity : BaseActivity() {
         }
     }
 
+    /** "system", "light", atau "dark"; pilihan lama (gelap ya/tidak) tetap dihormati. */
+    private fun themeMode(): String = prefs.getString("mode", null) ?: when {
+        !prefs.contains("dark") -> "system"
+        prefs.getBoolean("dark", false) -> "dark"
+        else -> "light"
+    }
+
     /** Judul kecil di atas satu kelompok pilihan. */
     private fun section(parent: LinearLayout, name: String) {
         label(parent, name, 12f, Palette.muted).setPadding(dp(3), dp(10), 0, dp(2))
@@ -673,33 +689,42 @@ class MainActivity : BaseActivity() {
 
         section(theme, "Mode")
         val modes = LinearLayout(this)
-        for ((night, name) in listOf(false to "Terang", true to "Gelap")) pill(modes, name, night == Palette.dark) {
-            if (night != Palette.dark) {
-                val edit = prefs.edit().putBoolean("dark", night)
-                // AMOLED hanya ada versi gelap
-                if (!night && prefs.getString("style", "") == "amoled") edit.putString("style", "aurora")
-                edit.apply()
-                recreate()
+        val mode = if (prefs.getString("style", "") == "amoled") "dark" else themeMode()
+        for ((key, name) in listOf("system" to "Sistem", "light" to "Terang", "dark" to "Gelap")) {
+            pill(modes, name, key == mode) {
+                if (key != mode) {
+                    val edit = prefs.edit().putString("mode", key)
+                    // AMOLED hanya ada versi gelap
+                    if (key != "dark" && prefs.getString("style", "") == "amoled") edit.putString("style", "aurora")
+                    edit.apply()
+                    recreate()
+                }
             }
         }
         theme.addView(modes)
 
         section(theme, "Tema")
         val current = prefs.getString("style", "aurora")
-        val options = listOf("aurora" to "Aurora", "amoled" to "AMOLED", "you" to "Material You", "neo" to "Neo-Brutalism")
+        val options = listOf("aurora" to "Aurora", "amoled" to "AMOLED", "you" to "Pelangi", "neo" to "Komet")
         for (pair in options.chunked(2)) {
             val styles = LinearLayout(this)
             for ((key, name) in pair) pill(styles, name, key == current) {
                 if (key != current) {
                     val edit = prefs.edit().putString("style", key)
-                    // Neo-Brutalism paling pas di mode terang; tetap bisa diganti gelap
-                    if (key == "neo") edit.putBoolean("dark", false)
                     edit.apply()
                     recreate()
                 }
             }
             theme.addView(styles)
         }
+        // keterangan gaya agar nama tema tetap mudah dipahami
+        val about = when (current) {
+            "amoled" -> "AMOLED: hitam pekat, hemat baterai di layar AMOLED"
+            "you" -> "Pelangi: gaya Material You, warnanya bisa mengikuti wallpaper"
+            "neo" -> "Komet: gaya Neo-Brutalism yang berani"
+            else -> "Aurora: kaca tembus pandang dengan latar bergerak"
+        }
+        label(theme, about, 12f, Palette.muted).setPadding(dp(3), dp(4), 0, 0)
 
         section(theme, "Warna aksen")
         colorPicker(theme, current == "you")

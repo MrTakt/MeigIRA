@@ -67,6 +67,9 @@ object Palette {
         return (0xFF shl 24) or (channel(16) shl 16) or (channel(8) shl 8) or channel(0)
     }
 
+    /** Warna terang yang sedikit diredam untuk mode gelap. */
+    fun soften(color: Int) = mix(color, 0xFF363949.toInt(), 0.82f)
+
     private fun alpha(color: Int, value: Int) = (color and 0x00FFFFFF) or (value shl 24)
 
     fun apply(dark: Boolean, style: String, colorKey: String, context: Context) {
@@ -102,19 +105,21 @@ object Palette {
         neo = style == "neo"
         moving = style == "aurora"
         if (neo) {
-            bgTop = pick(0xFF17171A, 0xFFF6F0DC)
+            bgTop = pick(0xFF262833, 0xFFF6F0DC)
             bgBottom = bgTop
-            card = pick(0xFF232327, 0xFFFFFDF2)
+            card = pick(0xFF363949, 0xFFFFFDF2)
             cardEnd = card
-            bg = pick(0xFF313136, 0xFFF1EBD3)
-            border = pick(0xFFF2EEDC, 0xFF171717)
+            bg = pick(0xFF464A5E, 0xFFF1EBD3)
+            border = pick(0xFF0C0D12, 0xFF171717)
             solid = card
-            text = pick(0xFFF6F2E2, 0xFF171717)
-            muted = pick(0xFFB9B5A6, 0xFF5E5A4E)
-            track = pick(0x33FFFFFF, 0x22171717)
+            text = pick(0xFFF4F1E6, 0xFF171717)
+            muted = pick(0xFFC2C3CF, 0xFF5E5A4E)
+            track = pick(0x55000000, 0x22171717)
             fill = seed
             fillEnd = seed
-            shadow = if (dark) mix(seed, black, 0.75f) else 0xFF171717.toInt()
+            shadow = border
+            // warna aksen dicerahkan agar terbaca di kartu gelap
+            if (dark) accent = mix(seed, white, 0.55f)
             glows = intArrayOf()
         }
         if (style == "amoled" && dark) {

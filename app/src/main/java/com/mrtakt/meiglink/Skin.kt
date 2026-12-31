@@ -55,7 +55,7 @@ fun MainActivity.sectionTitle(parent: LinearLayout, name: String) {
         "neo" -> {
             // label berbentuk stiker
             t.setTextColor(0xFF171717.toInt())
-            t.background = rounded(NEO_TILES[3], dp(10))
+            t.background = rounded(if (Palette.dark) Palette.soften(NEO_TILES[3]) else NEO_TILES[3], dp(10))
             t.setPadding(dp(10), dp(4), dp(10), dp(4))
             val lp = LinearLayout.LayoutParams(WRAP, WRAP)
             lp.setMargins(dp(6), 0, 0, dp(8))
@@ -68,26 +68,28 @@ fun MainActivity.sectionTitle(parent: LinearLayout, name: String) {
 fun MainActivity.menuIcon(parent: LinearLayout, glyph: Glyph, index: Int) {
     val tile = column()
     tile.gravity = Gravity.CENTER
-    var width = 48
-    var height = 48
+    var width = 40
+    var height = 40
     var color = Palette.accent
     when (Palette.style) {
         "amoled" -> tile.background = rounded(Color.TRANSPARENT, dp(60)).apply { setStroke(dp(1), Palette.accent) }
         "you" -> {
-            width = 64
-            height = 40
+            width = 44
+            height = 34
             color = Palette.text
-            tile.background = rounded(Palette.bg, dp(20))
+            tile.background = rounded(Palette.bg, dp(14))
         }
         "neo" -> {
             color = 0xFF171717.toInt()
-            tile.background = surface(dp(22), NEO_TILES[index % 4], NEO_TILES[index % 4])
+            // mode gelap: warna sedikit diredam agar tidak menyilaukan
+            val block = NEO_TILES[index % 4].let { if (Palette.dark) Palette.soften(it) else it }
+            tile.background = surface(dp(18), block, block)
             tile.setPadding(0, 0, dp(4), dp(4))
-            width = 52
-            height = 52
+            width = 44
+            height = 44
         }
-        else -> tile.background = rounded(soft(Palette.accent), dp(16))
+        else -> tile.background = rounded(soft(Palette.accent), dp(14))
     }
-    tile.addView(IconView(this, glyph, color), LinearLayout.LayoutParams(dp(24), dp(24)))
+    tile.addView(IconView(this, glyph, color), LinearLayout.LayoutParams(dp(22), dp(22)))
     parent.addView(tile, LinearLayout.LayoutParams(dp(width), dp(height)))
 }
