@@ -374,8 +374,11 @@ abstract class BaseActivity : Activity() {
 
     // ---------- Animasi ----------
 
+    var quiet = false // true saat halaman digeser, agar tidak muncul dua kali
+
     /** Isi muncul bergantian dari bawah. */
     fun animateIn(group: ViewGroup) {
+        if (quiet) return
         for (i in 0 until group.childCount) {
             val v = group.getChildAt(i)
             v.alpha = 0f

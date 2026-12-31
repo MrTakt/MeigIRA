@@ -20,9 +20,7 @@ private class TestServer(val key: String, val name: String, vararg val files: St
 
 private val SERVERS = listOf(
     TestServer("cloudflare", "Cloudflare"),
-    TestServer("linode", "Linode SG",
-        "https://speedtest.singapore.linode.com/100MB-singapore.bin",
-        "http://speedtest.singapore.linode.com/100MB-singapore.bin"),
+    TestServer("vultr", "Vultr SG", "https://sgp-ping.vultr.com/vultr.com.100MB.bin"),
     TestServer("hetzner_sg", "Hetzner SG", "https://sin-speed.hetzner.com/100MB.bin"),
     TestServer("hetzner_de", "Hetzner DE", "https://fsn1-speed.hetzner.com/100MB.bin")
 )

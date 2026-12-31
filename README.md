@@ -1,115 +1,103 @@
 <div align="center">
 
-# 📶 MeigLink
+<img src="docs/logo.png" width="110" alt="Logo MeigLink">
+
+# MeigLink
 
 **Kelola router 5G MeiG SRT838CX langsung dari HP Android.**<br>
-Ringan, rapi, dan tanpa perlu membuka web admin di browser.<br>
-**Hanya untuk router MeiG SRT838CX milik Internet Rakyat.**
+Pantau sinyal, atur Wi-Fi, dan lihat siapa saja yang tersambung tanpa membuka browser.
 
-<br>
+<img src="docs/router.png" width="420" alt="Router MeiG SRT838CX Internet Rakyat">
+
+<sub>Khusus router <b>MeiG SRT838CX</b> milik Internet Rakyat</sub>
+
+<br><br>
 
 <a href="https://github.com/MrTakt/MeigIRA/releases/latest">
   <img src="https://img.shields.io/badge/%E2%AC%87%EF%B8%8F%20UNDUH%20APLIKASI-APK%20TERBARU-0CA678?style=for-the-badge&logo=android&logoColor=white&labelColor=08150F" height="64" alt="Unduh aplikasi MeigLink (APK terbaru)">
 </a>
 
-<sub>Ketuk tombol di atas, lalu pilih file <b>.apk</b> di bagian <b>Assets</b>.</sub>
-
-<sub>🐞 <a href="https://github.com/MrTakt/MeigIRA/issues/new?template=bug.yml">Lapor bug</a> &nbsp;•&nbsp; 💡 <a href="https://github.com/MrTakt/MeigIRA/issues/new?template=fitur.yml">Request fitur</a></sub>
+<br>
 
 [![Build APK](https://github.com/MrTakt/MeigIRA/actions/workflows/build.yml/badge.svg)](https://github.com/MrTakt/MeigIRA/actions/workflows/build.yml)
 ![Android](https://img.shields.io/badge/Android-7.0%2B-3DDC84?logo=android&logoColor=white)
 ![Kotlin](https://img.shields.io/badge/Kotlin-100%25-7F52FF?logo=kotlin&logoColor=white)
 ![Tanpa library pihak ketiga](https://img.shields.io/badge/library%20pihak%20ketiga-tidak%20ada-0CA678)
 
+**[Fitur](#-fitur-utama)** • **[Tampilan](#-tampilan)** • **[Cara pasang](#-pasang-dalam-3-langkah)** • **[Bantuan](#-ada-kendala)**
+
 </div>
 
 ---
 
-## 📱 Tampilan
+## ✨ Fitur Utama
 
-| Beranda | Perangkat | Menu | Tentang |
-|:---:|:---:|:---:|:---:|
-| <img src="docs/screenshots/beranda.jpg" width="200" alt="Beranda"> | <img src="docs/screenshots/perangkat.jpg" width="200" alt="Perangkat"> | <img src="docs/screenshots/menu.jpg" width="200" alt="Menu"> | <img src="docs/screenshots/atur.jpg" width="200" alt="Tentang"> |
+| | Fitur | Yang bisa dilakukan |
+|:---:|---|---|
+| 📡 | **Pantau sinyal** | Operator, 5G, RSRP, RSRQ, SNR, dan SINR dalam satu kartu |
+| 📊 | **Pemakaian data** | Kecepatan saat ini, grafik 7 atau 31 hari, dan batas kuota |
+| 📱 | **Perangkat tersambung** | Lihat kekuatan Wi-Fi, beri nama panggilan, atau blokir |
+| 📶 | **Atur Wi-Fi** | Nama, password, kanal, WPS, filter MAC, dan QR untuk tamu |
+| ⚡ | **Speedtest dan Ping** | Uji unduh, unggah, dan ping, lengkap dengan riwayat |
+| 🎯 | **Cari sinyal** | Bantu menentukan posisi router terbaik |
+| ⏰ | **Restart otomatis** | Restart router sesuai jam dan hari; HP harus tersambung ke Wi-Fi router |
+| 🎨 | **Tema** | Aurora, AMOLED, dan Material You, mode terang atau gelap |
 
-## ✨ Fitur
+<details>
+<summary><b>Lihat semua fitur</b></summary>
 
-### 🏠 Beranda
-- Operator, jenis jaringan, dan mutu sinyal (**RSRP, RSRQ, SNR, SINR**) dalam satu kartu
-- Kecepatan unduh dan unggah bersama pemakaian data dan batas kuota
-- Penggunaan **CPU** dan **RAM** router, waktu aktif, dan IP WAN
-- Jumlah perangkat dan lama terhubung
-- Urutan kartu bisa diatur: tahan lalu geser
+<br>
 
-### 📡 Seluler
-| Fitur | Keterangan |
-|---|---|
-| Statistik data | Grafik 7 atau 31 hari |
-| Batas data | Kuota, peringatan, dan pembatasan kecepatan |
-| Detail sinyal | Band, PCI, Cell ID, carrier aggregation |
-| Info koneksi | IP, gateway, DNS, IPv6 |
-| Data seluler | Data, roaming, coba ulang APN |
-| Profil APN | Tambah, ubah, pakai, hapus |
+- **Beranda:** CPU dan RAM router, waktu aktif, IP WAN, serta kartu yang urutannya bisa diatur (tahan lalu geser)
+- **Seluler:** detail band, PCI, Cell ID, carrier aggregation, info koneksi, data seluler, roaming, dan profil APN
+- **Wi-Fi:** 2.4 GHz dan 5 GHz, keamanan, sembunyikan SSID, mode dan lebar kanal
+- **Jaringan:** Ethernet (Auto, Dynamic IP, Static IP, PPPoE, LAN only), DHCP & DNS, kontrol akses, UPnP, VPN (PPTP/L2TP), Waktu & NTP
+- **Speedtest:** server Cloudflare, Vultr, dan Hetzner (unggah lewat Cloudflare), serta ping ke URL atau IP mana saja
+- **Kenyamanan:** geser untuk pindah menu, pilihan warna, splash screen, cek pembaruan dari aplikasi, kata sandi tersimpan terenkripsi (Android Keystore), dan menyambung ulang otomatis
+- **Sistem:** info perangkat (nomor seri, IMEI, firmware) dan restart router
 
-### 📶 Wi-Fi
-- Nama, password, keamanan, dan sembunyikan SSID (2.4 GHz dan 5 GHz)
-- Mode, lebar kanal, dan kanal
-- WPS (tombol atau PIN)
-- Filter MAC (daftar blokir atau izin)
-
-### 🌐 Jaringan
-- Blokir perangkat dan kontrol akses
-- Ethernet: otomatis, LAN, DHCP, IP statis, PPPoE
-- DHCP & DNS, UPnP, klien VPN (PPTP/L2TP)
-- Waktu & NTP
-- Info perangkat: nomor seri, IMEI, versi firmware, dan lainnya
-
-### ⚡ Speedtest dan Ping
-- Ping, unduh, dan unggah, dengan riwayat hasil
-- Server unduh: Cloudflare, Linode, dan Hetzner (unggah lewat Cloudflare)
-- Ping ke URL atau alamat IP mana saja, dengan grafik tiap balasan
-
-### 🧰 Alat bantu
-- Nama panggilan perangkat; HP yang dipakai ditandai otomatis
-- QR Wi-Fi untuk tamu
-- Cari sinyal untuk menentukan posisi router
-
-### 🎨 Kenyamanan
-- Tema Aurora (glassmorphism), AMOLED, dan Material You, mode terang dan gelap
-- Pilihan warna; warna wallpaper di Android 12 ke atas
-- Splash screen dan animasi halus
-- Cek pembaruan otomatis atau manual, unduh dan pasang dari aplikasi
-- "Ingat password", terenkripsi dengan Android Keystore
-- Pemberitahuan saat sambungan terputus, lalu menyambung ulang sendiri
+</details>
 
 > [!NOTE]
-> Reset pabrik **sengaja tidak disediakan**. Aplikasi hanya menyediakan restart.
+> Reset pabrik **sengaja tidak disediakan** demi keamanan.
 
-## 🚀 Cara Pakai
+## 📱 Tampilan
 
-1. Hubungkan HP ke Wi-Fi router.
-2. Buka MeigLink.
-3. Masukkan alamat router (bawaan `192.168.1.1`), username, dan password admin. Username dan password ada di bagian bawah router.
+<table align="center">
+<tr><th>Masuk</th><th>Beranda</th><th>Perangkat</th></tr>
+<tr><td><img src="docs/screenshots/login.jpg" width="220" alt="Halaman Masuk"></td><td><img src="docs/screenshots/beranda.jpg" width="220" alt="Halaman Beranda"></td><td><img src="docs/screenshots/perangkat.jpg" width="220" alt="Halaman Perangkat"></td></tr>
+</table>
 
-Gagal terhubung? Matikan data seluler HP, lalu coba lagi.
+<table align="center">
+<tr><th>Menu</th><th>Tentang</th></tr>
+<tr><td><img src="docs/screenshots/menu.jpg" width="220" alt="Halaman Menu"></td><td><img src="docs/screenshots/tentang.jpg" width="220" alt="Halaman Tentang"></td></tr>
+</table>
 
-## ⬇️ Unduh
+## 🚀 Pasang dalam 3 Langkah
 
-APK siap pasang ada di halaman [**Releases**](https://github.com/MrTakt/MeigIRA/releases/latest).
+1. **Unduh** file **.apk** di bagian **Assets** pada halaman [Releases](https://github.com/MrTakt/MeigIRA/releases/latest), lalu pasang. Jika diminta, izinkan pemasangan dari sumber tersebut.
+2. **Sambungkan** HP ke Wi-Fi router.
+3. **Masuk** dengan alamat `192.168.1.1` serta nama pengguna dan kata sandi yang tertera di **bagian bawah router**.
 
+> [!TIP]
+> Gagal terhubung? Matikan data seluler HP, lalu coba lagi.
+
+## 💬 Ada Kendala?
+
+- 🐞 [**Lapor bug**](https://github.com/MrTakt/MeigIRA/issues/new?template=bug.yml): ceritakan langkahnya, versi aplikasi, dan tipe HP.
+- 💡 [**Request fitur**](https://github.com/MrTakt/MeigIRA/issues/new?template=fitur.yml): jelaskan fitur yang diinginkan dan kegunaannya.
+
+Perlu akun GitHub (gratis). Issue bisa dilihat semua orang, jadi **sensor password, nomor seri, IMEI, dan data pribadi lain**.
+
+<details>
+<summary><b>Untuk pengembang: membuat kunci tanda tangan APK</b></summary>
 
 ```bash
 keytool -genkeypair -keystore meiglink.p12 -storetype PKCS12 -alias meiglink -keyalg RSA -keysize 2048 -validity 10000
 base64 -w0 meiglink.p12
 ```
 
-## 💬 Request Fitur & Lapor Bug
-
-Ada bug atau ingin fitur baru? Buat **Issue** di GitHub agar aplikasi ini bisa terus saya perbaiki.
-
-- 🐞 [**Lapor bug**](https://github.com/MrTakt/MeigIRA/issues/new?template=bug.yml): ceritakan langkahnya, versi aplikasi, tipe HP, dan sertakan screenshot bila ada.
-- 💡 [**Request fitur**](https://github.com/MrTakt/MeigIRA/issues/new?template=fitur.yml): jelaskan fitur yang diinginkan dan kegunaannya.
-
-Perlu akun GitHub (gratis). Issue bisa dilihat semua orang, jadi **sensor password, nomor seri, IMEI, dan data pribadi lain** pada screenshot.
+</details>
 
 ## 🔒 Keamanan
 

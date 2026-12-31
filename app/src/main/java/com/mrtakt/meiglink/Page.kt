@@ -26,5 +26,6 @@ enum class Page(val title: String, val glyph: Glyph, val show: MainActivity.() -
     FINDER("Cari Sinyal", Glyph.TARGET, { finderPage() }),
     WIFI_QR("QR Wi-Fi", Glyph.QR, { wifiQrPage() }),
     PING("Ping", Glyph.PING, { pingPage() }),
-    DEVICE_INFO("Info Perangkat", Glyph.DEVICE, { deviceInfoPage() });
+    DEVICE_INFO("Info Perangkat", Glyph.DEVICE, { deviceInfoPage() }),
+    AUTO_RESTART("Restart Otomatis", Glyph.CLOCK, { autoRestartPage() });
 }

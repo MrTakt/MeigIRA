@@ -1,5 +1,7 @@
 package com.mrtakt.meiglink
 
+import android.graphics.Canvas
+import android.graphics.Bitmap
 import kotlin.math.abs
 import android.view.animation.DecelerateInterpolator
 import android.view.MotionEvent
@@ -153,6 +155,7 @@ class MainActivity : BaseActivity() {
         // hanya saat aplikasi baru dibuka, bukan saat ganti tema
         if (savedInstanceState == null) showSplash()
         checkUpdateOnStart()
+        AutoRestart.schedule(this)
     }
 
     override fun onResume() {
@@ -184,13 +187,92 @@ class MainActivity : BaseActivity() {
         }
     }
 
-    // Geser kiri atau kanan untuk berpindah antar menu utama, urutannya sama dengan navigasi bawah
+    // Geser antar menu utama seperti layar beranda Android: halaman mengikuti jari.
+    // Halaman lama dipotret, halaman tujuan dibuka di sebelahnya, lalu keduanya digeser bersama.
+    private var pageScroll: ScrollView? = null
     private var touchX = 0f
     private var touchY = 0f
-    private var swiping = false
     private var oneFinger = true
+    private var swiping = false
+    private var settling = false
+    private var side = 1 // 1 = ke menu kanan, -1 = ke menu kiri
+    private var ghost: ImageView? = null // potret halaman asal; null bila sudah di ujung
+    private var origin = Page.HOME
+    private var originScroll = 0
+
+    private val screenWidth get() = window.decorView.width.toFloat()
+
+    private fun openQuietly(target: Page) {
+        quiet = true
+        open(target)
+        quiet = false
+    }
+
+    private fun startSwipe(dx: Float) {
+        side = if (dx < 0) 1 else -1
+        origin = page
+        ghost = null
+        val scroll = pageScroll ?: return
+        val next = TABS.indexOf(page) + side
+        if (next !in TABS.indices || scroll.width == 0) return
+        originScroll = scroll.scrollY
+        val shot = Bitmap.createBitmap(scroll.width, scroll.height, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(shot)
+        canvas.translate(0f, -originScroll.toFloat())
+        scroll.draw(canvas)
+        openQuietly(TABS[next])
+        val image = ImageView(this)
+        image.scaleType = ImageView.ScaleType.MATRIX
+        image.setImageBitmap(shot)
+        (pageScroll?.parent as? FrameLayout)?.addView(image, 1, FrameLayout.LayoutParams(MATCH, MATCH))
+        ghost = image
+        moveSwipe(dx)
+    }
+
+    private fun moveSwipe(dx: Float) {
+        val image = ghost
+        if (image == null) {
+            // ujung daftar: hanya sedikit melar
+            pageScroll?.translationX = dx * 0.25f
+            return
+        }
+        val x = if (side > 0) dx.coerceIn(-screenWidth, 0f) else dx.coerceIn(0f, screenWidth)
+        image.translationX = x
+        pageScroll?.translationX = side * screenWidth + x
+    }
+
+    private fun endSwipe(dx: Float, millis: Long) {
+        val current = pageScroll ?: return
+        val image = ghost
+        if (image == null) {
+            current.animate().translationX(0f).setDuration(200).setStartDelay(0).start()
+            return
+        }
+        // pindah bila digeser cukup jauh atau disentak cepat ke arah yang sama
+        val travel = -side * dx
+        val go = travel > screenWidth * 0.35f || (travel > dp(48) && travel / maxOf(1L, millis) > dp(1) * 0.4f)
+        val time = 220L
+        val ease = DecelerateInterpolator(1.6f)
+        settling = true
+        image.animate().translationX(if (go) -side * screenWidth else 0f)
+            .setDuration(time).setStartDelay(0).setInterpolator(ease).start()
+        current.animate().translationX(if (go) 0f else side * screenWidth)
+            .setDuration(time).setStartDelay(0).setInterpolator(ease).start()
+        handler.postDelayed({
+            settling = false
+            ghost = null
+            if (pageScroll !== current) return@postDelayed
+            if (go) (image.parent as? FrameLayout)?.removeView(image)
+            else {
+                openQuietly(origin)
+                val y = originScroll
+                pageScroll?.post { pageScroll?.scrollTo(0, y) }
+            }
+        }, time + 20)
+    }
 
     override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+        if (settling) return true
         val dx = event.x - touchX
         val dy = event.y - touchY
         when (event.actionMasked) {
@@ -201,25 +283,25 @@ class MainActivity : BaseActivity() {
                 oneFinger = true
             }
             MotionEvent.ACTION_POINTER_DOWN -> oneFinger = false
-            // gerakan cepat saja, supaya tahan-geser kartu Beranda tidak terganggu
-            MotionEvent.ACTION_MOVE -> if (!swiping && oneFinger && router != null && !page.inMenu && !offline &&
-                event.eventTime - event.downTime < 350 && abs(dx) > dp(32) && abs(dx) > abs(dy) * 2
+            MotionEvent.ACTION_MOVE -> if (swiping) {
+                moveSwipe(dx)
+                return true
+            } else if (oneFinger && router != null && !page.inMenu && !offline &&
+                // gerakan cepat saja, supaya tahan-geser kartu Beranda tidak terganggu
+                event.eventTime - event.downTime < 350 && abs(dx) > dp(24) && abs(dx) > abs(dy) * 2
             ) {
                 swiping = true
                 val cancel = MotionEvent.obtain(event)
                 cancel.action = MotionEvent.ACTION_CANCEL
                 super.dispatchTouchEvent(cancel)
                 cancel.recycle()
+                startSwipe(dx)
+                return true
             }
-            MotionEvent.ACTION_UP -> if (swiping) {
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> if (swiping) {
                 swiping = false
-                val next = TABS.indexOf(page) + if (dx < 0) 1 else -1
-                if (abs(dx) > dp(64) && next in TABS.indices) {
-                    open(TABS[next])
-                    content.translationX = if (dx < 0) dp(80).toFloat() else -dp(80).toFloat()
-                    content.animate().translationX(0f).setDuration(250).setStartDelay(0)
-                        .setInterpolator(DecelerateInterpolator()).start()
-                }
+                val up = event.actionMasked == MotionEvent.ACTION_UP
+                endSwipe(if (up) dx else 0f, event.eventTime - event.downTime)
                 return true
             }
         }
@@ -358,6 +440,7 @@ class MainActivity : BaseActivity() {
         spinner(content)
         body.addView(content)
         scroll.addView(body)
+        pageScroll = scroll
         // isi bergulir sampai ke bawah navigasi, sehingga terlihat buram di belakangnya
         scroll.clipToPadding = false
         scroll.setPadding(0, 0, 0, dp(78))
@@ -382,7 +465,7 @@ class MainActivity : BaseActivity() {
         boxSize.gravity = Gravity.CENTER
         boxSize.bottomMargin = dp(39)
         cover.addView(box, boxSize)
-        banner = if (target in listOf(Page.PING, Page.SPEEDTEST, Page.SETTINGS)) null else cover
+        banner = if (target in listOf(Page.PING, Page.SPEEDTEST, Page.SETTINGS, Page.AUTO_RESTART)) null else cover
         root.addView(cover, FrameLayout.LayoutParams(MATCH, MATCH))
         cover.visibility = View.GONE
 
@@ -461,7 +544,7 @@ class MainActivity : BaseActivity() {
         val groups = listOf(
             "Seluler dan Sinyal" to listOf(Page.SIGNAL, Page.CONNECTION, Page.STATS, Page.LIMIT, Page.MOBILE, Page.APN),
             "Wi-Fi" to listOf(Page.WIFI, Page.WIFI_ADVANCED, Page.WPS, Page.MAC_FILTER),
-            "Jaringan dan Sistem" to listOf(Page.ETHERNET, Page.DHCP, Page.ACCESS, Page.UPNP, Page.VPN, Page.SNTP),
+            "Jaringan dan Sistem" to listOf(Page.ETHERNET, Page.DHCP, Page.ACCESS, Page.UPNP, Page.VPN, Page.SNTP, Page.AUTO_RESTART),
             "Alat dan Diagnostik" to listOf(Page.SPEEDTEST, Page.PING, Page.FINDER, Page.WIFI_QR, Page.DEVICE_INFO)
         )
         for ((name, items) in groups) {
@@ -492,9 +575,8 @@ class MainActivity : BaseActivity() {
         menuFooter()
     }
 
-    /** Lingkaran warna; Material You juga bisa mengikuti wallpaper. */
+    /** Deretan titik warna; Material You juga bisa mengikuti wallpaper. */
     private fun colorPicker(parent: LinearLayout, you: Boolean) {
-        label(parent, "Warna Aksen", 13f, Palette.muted)
         val wallpaper = you && Build.VERSION.SDK_INT >= 31
         var chosen = prefs.getString("color", null) ?: if (you) "wallpaper" else "green"
         if (chosen == "wallpaper" && !wallpaper) chosen = "green"
@@ -509,12 +591,12 @@ class MainActivity : BaseActivity() {
             cell.gravity = Gravity.CENTER
             val dot = column()
             dot.gravity = Gravity.CENTER
-            dot.background = rounded(color, dp(18))
-            if (key == chosen) dot.addView(IconView(this, Glyph.CHECK, Color.WHITE), LinearLayout.LayoutParams(dp(18), dp(18)))
-            cell.addView(dot, LinearLayout.LayoutParams(dp(36), dp(36)))
+            dot.background = rounded(color, dp(14))
+            if (key == chosen) dot.addView(IconView(this, Glyph.CHECK, Color.WHITE), LinearLayout.LayoutParams(dp(16), dp(16)))
+            cell.addView(dot, LinearLayout.LayoutParams(dp(28), dp(28)))
             cell.contentDescription = if (key == chosen) "$name, dipilih" else name
             pressable(cell) { choose(key) }
-            dots.addView(cell, LinearLayout.LayoutParams(0, dp(48), 1f))
+            dots.addView(cell, LinearLayout.LayoutParams(0, dp(44), 1f))
         }
         parent.addView(dots)
         if (wallpaper) {
@@ -524,52 +606,52 @@ class MainActivity : BaseActivity() {
         }
     }
 
-    /** Mode tampilan, restart, dan keluar di bagian paling bawah Menu. */
+    /** Judul kecil di atas satu kelompok pilihan. */
+    private fun section(parent: LinearLayout, name: String) {
+        label(parent, name, 12f, Palette.muted).setPadding(dp(3), dp(10), 0, dp(2))
+    }
+
+    /** Tampilan yang ringkas, lalu Restart dan Keluar berdampingan di bagian paling bawah Menu. */
     private fun menuFooter() {
         val theme = card(content)
-        label(theme, "Tampilan", 16f, bold = true)
-        val line = LinearLayout(this)
-        line.gravity = Gravity.CENTER_VERTICAL
-        val dark = Palette.dark
-        val title = label(line, if (dark) "Mode gelap" else "Mode terang", 14f)
-        title.layoutParams = LinearLayout.LayoutParams(0, WRAP, 1f)
-        for ((night, glyph) in listOf(false to Glyph.SUN, true to Glyph.MOON)) {
-            val active = night == dark
-            val b = iconButton(glyph, if (night) "Mode gelap" else "Mode terang",
-                if (active) Color.WHITE else Palette.muted, if (active) Palette.accent else Palette.bg) {
-                if (!active) {
-                    val edit = prefs.edit().putBoolean("dark", night)
-                    // AMOLED hanya ada versi gelap
-                    if (!night && prefs.getString("style", "") == "amoled") edit.putString("style", "aurora")
-                    edit.apply()
-                    recreate()
-                }
-            }
-            val lp = LinearLayout.LayoutParams(dp(44), dp(44))
-            lp.setMargins(dp(8), 0, 0, 0)
-            line.addView(b, lp)
-        }
-        theme.addView(line)
-        label(theme, "Gaya Tema", 13f, Palette.muted)
-        val styles = LinearLayout(this)
-        val current = prefs.getString("style", "aurora")
-        val options = mutableListOf("aurora" to "Aurora", "amoled" to "AMOLED")
-        options.add("you" to "Material You")
-        for ((key, name) in options) pill(styles, name, key == current) {
-            if (key != current) {
-                prefs.edit().putString("style", key).apply()
+        label(theme, "Tampilan", 13f, Palette.muted, true).setPadding(dp(3), 0, 0, 0)
+
+        section(theme, "Mode")
+        val modes = LinearLayout(this)
+        for ((night, name) in listOf(false to "Terang", true to "Gelap")) pill(modes, name, night == Palette.dark) {
+            if (night != Palette.dark) {
+                val edit = prefs.edit().putBoolean("dark", night)
+                // AMOLED hanya ada versi gelap
+                if (!night && prefs.getString("style", "") == "amoled") edit.putString("style", "aurora")
+                edit.apply()
                 recreate()
             }
         }
+        theme.addView(modes)
+
+        section(theme, "Tema")
+        val current = prefs.getString("style", "aurora")
+        val styles = LinearLayout(this)
+        for ((key, name) in listOf("aurora" to "Aurora", "amoled" to "AMOLED", "you" to "Material You")) {
+            pill(styles, name, key == current) {
+                if (key != current) {
+                    prefs.edit().putString("style", key).apply()
+                    recreate()
+                }
+            }
+        }
         theme.addView(styles)
+
+        section(theme, "Warna aksen")
         colorPicker(theme, current == "you")
 
-        val c = card(content)
-        label(c, "Sistem", 16f, bold = true)
-        button(c, "Restart Router", Palette.bad, Glyph.RESTART) {
+        val actions = LinearLayout(this)
+        fun half(start: Int, end: Int) = LinearLayout.LayoutParams(0, dp(48), 1f).apply { setMargins(start, 0, end, dp(12)) }
+        button(actions, "Restart", Palette.bad, Glyph.RESTART) {
             save("Restart router sekarang? Pengaturan tidak dihapus.", { it.write("reboot") })
-        }
-        button(c, "Keluar", Palette.text, Glyph.LOGOUT) { logout() }
+        }.layoutParams = half(0, dp(6))
+        button(actions, "Keluar", Palette.text, Glyph.LOGOUT) { logout() }.layoutParams = half(dp(6), 0)
+        content.addView(actions)
     }
 
     // ---------- Beranda ----------
