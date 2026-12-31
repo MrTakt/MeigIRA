@@ -91,10 +91,14 @@ fun BaseActivity.checkUpdate(manual: Boolean) {
 
 /** Popup pembaruan; boleh ditutup. */
 private fun BaseActivity.offer(release: Release) {
-    val notes = release.notes.replace(Regex("[#*`>]"), "").trim().take(350)
+    // hanya daftar "Yang baru" (baris berawalan "- ") dari catatan rilis
+    val notes = release.notes.lines().map { it.trim() }
+        .filter { it.startsWith("- ") || it.startsWith("* ") }
+        .take(8)
+        .joinToString("\n") { "\u2022 " + it.drop(2).replace(Regex("[*`]"), "") }
     val message = "Versi ${release.version} tersedia (terpasang $installedVersion)." +
-        if (notes.isEmpty()) "" else "\n\n$notes"
-    popup(Glyph.DOWN, Palette.accent, "Perbarui aplikasi", message, "Perbarui", autoClose = 20) { download(release) }
+        if (notes.isEmpty()) "" else "\n\nYang baru:\n$notes"
+    popup(Glyph.DOWN, Palette.accent, "Perbarui aplikasi", message, "Perbarui") { download(release) }
 }
 
 private fun BaseActivity.download(release: Release) {

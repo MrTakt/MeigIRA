@@ -494,7 +494,8 @@ abstract class BaseActivity : Activity() {
 
         label(box, title, 19f, bold = true).gravity = Gravity.CENTER
         val text = label(box, message, 14f, Palette.muted)
-        text.gravity = Gravity.CENTER
+        // daftar berpoin lebih mudah dibaca rata kiri
+        text.gravity = if (message.contains("\n\u2022")) Gravity.START else Gravity.CENTER
         text.setPadding(0, dp(6), 0, dp(16))
 
         val buttons = LinearLayout(this)
