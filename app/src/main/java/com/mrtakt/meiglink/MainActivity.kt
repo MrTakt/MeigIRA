@@ -144,7 +144,8 @@ class MainActivity : BaseActivity() {
         super.onCreate(savedInstanceState)
         window.setBackgroundDrawable(Backdrop())
         window.statusBarColor = Color.TRANSPARENT // latar gradasi tembus sampai status bar
-        window.navigationBarColor = Palette.bgBottom
+        // navigasi Material You menempel di bawah, jadi bilah sistem disamakan warnanya
+        window.navigationBarColor = if (style == "you") Palette.card else Palette.bgBottom
         var flags = 0
         if (!dark) {
             flags = View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR
@@ -422,6 +423,7 @@ class MainActivity : BaseActivity() {
         }
         val title = label(header, if (target == Page.HOME) APP_NAME else target.title, 22f, bold = true)
         title.layoutParams = LinearLayout.LayoutParams(0, WRAP, 1f)
+        styleTitle(title)
         refreshIcon = null
         if (target != Page.MENU && target != Page.SETTINGS) {
             lateinit var refreshButton: LinearLayout
@@ -443,7 +445,6 @@ class MainActivity : BaseActivity() {
         pageScroll = scroll
         // isi bergulir sampai ke bawah navigasi, sehingga terlihat buram di belakangnya
         scroll.clipToPadding = false
-        scroll.setPadding(0, 0, 0, dp(78))
         root.addView(scroll, FrameLayout.LayoutParams(MATCH, MATCH))
 
         // tirai saat terputus; tidak dipakai di halaman yang tetap berguna tanpa router
@@ -470,21 +471,31 @@ class MainActivity : BaseActivity() {
         cover.visibility = View.GONE
 
         val bar = FrameLayout(this)
-        val frost = Frost(this, scroll, (Palette.solid and 0x00FFFFFF) or 0xCC000000.toInt(), dp(28).toFloat())
-        bar.addView(frost, FrameLayout.LayoutParams(MATCH, dp(64)))
-        bar.addView(navigation(if (target.inMenu) Page.MENU else target), FrameLayout.LayoutParams(MATCH, dp(64)))
-        val barSize = FrameLayout.LayoutParams(MATCH, dp(64))
+        // tinggi, jarak tepi, dan jarak bawah navigasi mengikuti tema
+        val (height, side, below) = when (Palette.style) {
+            "amoled" -> Triple(56, 0, 0)
+            "you" -> Triple(80, 0, 0)
+            "neo" -> Triple(68, 14, 12)
+            else -> Triple(64, 12, 10)
+        }
+        // hanya Aurora yang memakai kaca buram
+        val frost = if (Palette.style != "aurora") null
+        else Frost(this, scroll, (Palette.solid and 0x00FFFFFF) or 0xCC000000.toInt(), dp(28).toFloat())
+        if (frost != null) bar.addView(frost, FrameLayout.LayoutParams(MATCH, dp(height)))
+        bar.addView(navigation(if (target.inMenu) Page.MENU else target, height), FrameLayout.LayoutParams(MATCH, dp(height)))
+        val barSize = FrameLayout.LayoutParams(MATCH, dp(height))
         barSize.gravity = Gravity.BOTTOM
-        barSize.setMargins(dp(12), 0, dp(12), dp(10))
+        barSize.setMargins(dp(side), 0, dp(side), dp(below))
         root.addView(bar, barSize)
+        scroll.setPadding(0, 0, 0, dp(height + below + 4))
         // gambar ulang buramnya saat isi digulir atau berubah
         val redraw = {
-            frost.invalidate()
+            frost?.invalidate()
             if (cover.visibility == View.VISIBLE) veil.invalidate()
         }
         scroll.viewTreeObserver.addOnScrollChangedListener { redraw() }
         content.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> redraw() }
-        frost.postDelayed({ redraw() }, 700)
+        bar.postDelayed({ redraw() }, 700)
         showBanner()
         setContentView(root)
         target.show.invoke(this)
@@ -492,47 +503,95 @@ class MainActivity : BaseActivity() {
         animateIn(content)
     }
 
-    /** Navigasi bawah: ikon diam, sorotan di belakangnya meluncur ke menu yang dipilih. */
-    private fun navigation(selected: Page): FrameLayout {
+    /** Navigasi bawah: ikon diam, penanda meluncur ke menu yang dipilih. Bentuknya berbeda tiap tema. */
+    private fun navigation(selected: Page, height: Int): FrameLayout {
         val items = TABS
         val index = items.indexOf(selected).coerceAtLeast(0)
         val from = if (navIndex < 0) index else navIndex
         navIndex = index
+        val style = Palette.style
 
         val nav = FrameLayout(this)
-        nav.background = glass(dp(28), 0x14FFFFFF, 0x08FFFFFF)
-        nav.setPadding(dp(6), 0, dp(6), 0)
+        nav.background = when (style) {
+            "amoled" -> rounded(Color.BLACK, 0)
+            "you" -> rounded(Palette.card, 0)
+            "neo" -> surface(dp(28), Palette.card, Palette.card)
+            else -> glass(dp(28), 0x14FFFFFF, 0x08FFFFFF)
+        }
+        if (style == "amoled") {
+            val line = View(this)
+            line.setBackgroundColor(Palette.border)
+            nav.addView(line, FrameLayout.LayoutParams(MATCH, dp(1)))
+        }
+        val edge = if (style == "amoled" || style == "you") 0 else dp(6)
+        val depth = if (style == "neo") dp(4) else 0 // ruang bayangan padat
+        nav.setPadding(edge, 0, edge + depth, depth)
 
         val highlight = View(this)
-        highlight.background = glass(dp(22), (Palette.accent and 0x00FFFFFF) or 0x55000000,
-            (Palette.accent and 0x00FFFFFF) or 0x1A000000).apply {
-            setStroke(dp(1), (Palette.accent and 0x00FFFFFF) or 0x66000000)
-        }
         val highlightSize = FrameLayout.LayoutParams(0, dp(52))
         highlightSize.gravity = Gravity.CENTER_VERTICAL
+        var fixedWidth = 0 // 0 berarti selebar satu menu
+        when (style) {
+            "amoled" -> {
+                highlight.setBackgroundColor(Palette.accent)
+                fixedWidth = dp(28)
+                highlightSize.height = dp(3)
+                highlightSize.gravity = Gravity.TOP
+            }
+            "you" -> {
+                highlight.background = rounded((Palette.accent and 0x00FFFFFF) or 0x40000000, dp(16))
+                fixedWidth = dp(64)
+                highlightSize.height = dp(32)
+                highlightSize.gravity = Gravity.TOP
+                highlightSize.topMargin = dp(12)
+            }
+            "neo" -> highlight.background = rounded(Palette.fill, dp(20))
+            else -> highlight.background = glass(dp(22), (Palette.accent and 0x00FFFFFF) or 0x55000000,
+                (Palette.accent and 0x00FFFFFF) or 0x1A000000).apply {
+                setStroke(dp(1), (Palette.accent and 0x00FFFFFF) or 0x66000000)
+            }
+        }
         nav.addView(highlight, highlightSize)
 
         val row = LinearLayout(this)
         for (item in items) {
             val active = item == selected
-            val color = if (active) Palette.accent else Palette.muted
+            val color = when {
+                style == "neo" -> if (active) Color.WHITE else Palette.text
+                style == "you" -> if (active) Palette.text else Palette.muted
+                else -> if (active) Palette.accent else Palette.muted
+            }
             val box = column()
-            box.gravity = Gravity.CENTER
+            box.gravity = Gravity.CENTER_HORIZONTAL
+            if (style == "you") box.setPadding(0, dp(17), 0, 0) else box.gravity = Gravity.CENTER
             box.addView(IconView(this, item.glyph, color), LinearLayout.LayoutParams(dp(22), dp(22)))
-            label(box, item.title, 11f, color, active).gravity = Gravity.CENTER
+            // AMOLED: nama hanya muncul pada menu yang dipilih
+            if (style != "amoled" || active) {
+                val text = label(box, item.title, if (style == "you") 12f else 11f, color, active)
+                text.gravity = Gravity.CENTER
+                if (style == "you") text.setPadding(0, dp(9), 0, 0)
+                if (style == "neo") text.isAllCaps = true
+                if (style == "amoled") {
+                    text.isAllCaps = true
+                    text.letterSpacing = 0.14f
+                    text.textSize = 9f
+                }
+            }
             box.contentDescription = item.title
             // tanpa efek mengecil agar ikon benar-benar diam
             box.setOnClickListener { open(item) }
-            row.addView(box, LinearLayout.LayoutParams(0, dp(64), 1f))
+            row.addView(box, LinearLayout.LayoutParams(0, MATCH, 1f))
         }
-        nav.addView(row, FrameLayout.LayoutParams(MATCH, dp(64)))
+        nav.addView(row, FrameLayout.LayoutParams(MATCH, MATCH))
 
         // lebar satu menu baru diketahui setelah tata letak selesai
         row.post {
-            val width = row.width / items.size
+            val cell = row.width / items.size
+            val width = if (fixedWidth == 0) cell else fixedWidth
+            fun at(i: Int) = (i * cell + (cell - width) / 2).toFloat()
             highlight.layoutParams = highlight.layoutParams.apply { this.width = width }
-            highlight.translationX = (from * width).toFloat()
-            highlight.animate().translationX((index * width).toFloat()).setDuration(350)
+            highlight.translationX = at(from)
+            highlight.animate().translationX(at(index)).setDuration(350)
                 .setInterpolator(PathInterpolator(0.2f, 0f, 0f, 1f)).start()
         }
         return nav
@@ -550,18 +609,14 @@ class MainActivity : BaseActivity() {
         for ((name, items) in groups) {
             val c = card(content)
             c.setPadding(dp(8), dp(12), dp(8), dp(6))
-            label(c, name, 13f, Palette.muted, true).setPadding(dp(8), 0, 0, dp(6))
+            sectionTitle(c, name)
             for (line in items.chunked(4)) {
                 val r = LinearLayout(this)
                 for (item in line) {
                     val box = column()
                     box.gravity = Gravity.CENTER_HORIZONTAL
                     box.setPadding(dp(2), dp(6), dp(2), dp(6))
-                    val circle = column()
-                    circle.gravity = Gravity.CENTER
-                    circle.background = rounded(soft(Palette.accent), dp(16))
-                    circle.addView(IconView(this, item.glyph, Palette.accent), LinearLayout.LayoutParams(dp(24), dp(24)))
-                    box.addView(circle, LinearLayout.LayoutParams(dp(48), dp(48)))
+                    menuIcon(box, item.glyph, items.indexOf(item))
                     val text = label(box, item.title, 11f)
                     text.gravity = Gravity.CENTER
                     text.maxLines = 2
@@ -631,16 +686,20 @@ class MainActivity : BaseActivity() {
 
         section(theme, "Tema")
         val current = prefs.getString("style", "aurora")
-        val styles = LinearLayout(this)
-        for ((key, name) in listOf("aurora" to "Aurora", "amoled" to "AMOLED", "you" to "Material You")) {
-            pill(styles, name, key == current) {
+        val options = listOf("aurora" to "Aurora", "amoled" to "AMOLED", "you" to "Material You", "neo" to "Neo-Brutalism")
+        for (pair in options.chunked(2)) {
+            val styles = LinearLayout(this)
+            for ((key, name) in pair) pill(styles, name, key == current) {
                 if (key != current) {
-                    prefs.edit().putString("style", key).apply()
+                    val edit = prefs.edit().putString("style", key)
+                    // Neo-Brutalism paling pas di mode terang; tetap bisa diganti gelap
+                    if (key == "neo") edit.putBoolean("dark", false)
+                    edit.apply()
                     recreate()
                 }
             }
+            theme.addView(styles)
         }
-        theme.addView(styles)
 
         section(theme, "Warna aksen")
         colorPicker(theme, current == "you")

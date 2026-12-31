@@ -177,7 +177,7 @@ private fun MainActivity.deviceTile(parent: LinearLayout, d: Device) {
     val state = if (d.blocked) Palette.bad else Palette.accent
 
     val box = column()
-    box.background = glass(dp(22))
+    box.background = surface(dp(22))
     box.setPadding(dp(14), dp(14), dp(12), dp(12))
 
     val top = LinearLayout(this)
@@ -213,7 +213,7 @@ private fun MainActivity.deviceTile(parent: LinearLayout, d: Device) {
     }
     label(box, info, 12f, if (d.away) Palette.muted else state, true)
 
-    if (d.self) box.background = glass(dp(22), soft(Palette.accent), Palette.cardEnd)
+    if (d.self) box.background = surface(dp(22), soft(Palette.accent), Palette.cardEnd)
 
     pressable(box) {
         val lines = mutableListOf("MAC: ${d.mac}")

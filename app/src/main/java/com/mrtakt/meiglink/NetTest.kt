@@ -51,7 +51,7 @@ fun MainActivity.tileRow(parent: LinearLayout): LinearLayout {
 fun MainActivity.tile(parent: LinearLayout, glyph: Glyph, name: String): TextView {
     val box = column()
     box.gravity = Gravity.CENTER_HORIZONTAL
-    box.background = glass(dp(18))
+    box.background = surface(dp(18))
     box.setPadding(dp(6), dp(12), dp(6), dp(10))
     box.addView(IconView(this, glyph, Palette.accent), LinearLayout.LayoutParams(dp(18), dp(18)))
     val value = label(box, "--", 18f, bold = true)

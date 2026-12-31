@@ -1,5 +1,10 @@
 package com.mrtakt.meiglink
 
+import kotlin.math.sin
+import android.os.SystemClock
+import android.graphics.Matrix
+import android.graphics.BitmapShader
+import android.content.res.Resources
 import android.animation.ValueAnimator
 import android.content.Context
 import android.os.Build
@@ -36,6 +41,11 @@ object Palette {
     var fill = 0      // isi tombol dan kartu utama (teks putih di atasnya)
     var fillEnd = 0
     var glows = intArrayOf()
+    var moving = false // pendar latar bergerak (Aurora)
+    var neo = false    // Neo-Brutalism: garis tepi tebal dan bayangan padat
+    var shadow = 0
+    var style = "aurora"
+    var corner = 1f // pengali kelengkungan sudut
     val good = 0xFF12B886.toInt()
     val warn = 0xFFF59F00.toInt()
     val bad = 0xFFE5484D.toInt()
@@ -82,14 +92,40 @@ object Palette {
         fillEnd = alpha(mix(seed, black, 0.7f), 0xD9)
         glows = IntArray(3) { seed and 0x00FFFFFF }
 
+        this.style = style
+        corner = when (style) {
+            "amoled" -> 0.4f
+            "you" -> 1.3f
+            "neo" -> 0.55f
+            else -> 1f
+        }
+        neo = style == "neo"
+        moving = style == "aurora"
+        if (neo) {
+            bgTop = pick(0xFF17171A, 0xFFF6F0DC)
+            bgBottom = bgTop
+            card = pick(0xFF232327, 0xFFFFFDF2)
+            cardEnd = card
+            bg = pick(0xFF313136, 0xFFF1EBD3)
+            border = pick(0xFFF2EEDC, 0xFF171717)
+            solid = card
+            text = pick(0xFFF6F2E2, 0xFF171717)
+            muted = pick(0xFFB9B5A6, 0xFF5E5A4E)
+            track = pick(0x33FFFFFF, 0x22171717)
+            fill = seed
+            fillEnd = seed
+            shadow = if (dark) mix(seed, black, 0.75f) else 0xFF171717.toInt()
+            glows = intArrayOf()
+        }
         if (style == "amoled" && dark) {
             // hitam pekat tanpa pendar agar hemat baterai di layar AMOLED
             bgTop = 0xFF000000.toInt()
             bgBottom = bgTop
-            card = 0xFF101213.toInt()
+            // datar: kartu sehitam latar, hanya dibatasi garis tipis
+            card = 0xFF000000.toInt()
             cardEnd = card
-            bg = 0xFF1B1E20.toInt()
-            border = 0xFF212527.toInt()
+            bg = 0xFF141618.toInt()
+            border = 0xFF2A2F32.toInt()
             solid = 0xFF151718.toInt()
             glows = intArrayOf()
         }
@@ -129,9 +165,13 @@ object Palette {
 /** Latar bergradasi dengan pendar warna, supaya lapisan kaca terlihat. */
 class Backdrop : Drawable() {
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-    private var shaders: List<Shader> = emptyList()
+    private val dots = Paint()
+    private var base: Shader? = null
+    private var glows: List<Shader> = emptyList()
     private var drawnWidth = 0f
     private var drawnHeight = 0f
+    private val matrix = Matrix()
+    private val next = Runnable { invalidateSelf() }
 
     override fun draw(canvas: Canvas) {
         val w = bounds.width().toFloat()
@@ -140,23 +180,44 @@ class Backdrop : Drawable() {
         if (w != drawnWidth || h != drawnHeight) {
             drawnWidth = w
             drawnHeight = h
-            fun glow(x: Float, y: Float, r: Float, color: Int): Shader {
-                val alpha = if (Palette.dark) 0x55000000 else 0x66000000
-                return RadialGradient(x, y, r, color or alpha, color, Shader.TileMode.CLAMP)
+            val alpha = if (Palette.dark) 0x66000000 else 0x70000000
+            base = LinearGradient(0f, 0f, 0f, h, Palette.bgTop, Palette.bgBottom, Shader.TileMode.CLAMP)
+            // tiap pendar dibuat di titik nol lalu digeser saat digambar
+            glows = Palette.glows.mapIndexed { i, color ->
+                RadialGradient(0f, 0f, w * RADIUS[i], color or alpha, color, Shader.TileMode.CLAMP)
             }
-            val spots = listOf(
-                Triple(w * 0.05f, h * 0.12f, w * 0.75f),
-                Triple(w, h * 0.45f, w * 0.7f),
-                Triple(w * 0.15f, h * 0.88f, w * 0.8f)
-            )
-            shaders = listOf<Shader>(
-                LinearGradient(0f, 0f, 0f, h, Palette.bgTop, Palette.bgBottom, Shader.TileMode.CLAMP)
-            ) + Palette.glows.mapIndexed { i, color -> glow(spots[i].first, spots[i].second, spots[i].third, color) }
+            if (Palette.neo) dots.shader = dotPattern()
         }
-        for (shader in shaders) {
+        paint.shader = base
+        canvas.drawRect(0f, 0f, w, h, paint)
+        // waktu dipakai bersama agar lapisan buram bergerak seirama dengan latar
+        val t = if (Palette.moving) SystemClock.uptimeMillis() / 1000.0 else 0.0
+        glows.forEachIndexed { i, shader ->
+            val x = w * SPOT_X[i] + w * 0.3f * drift(t, i * 1.7, 0.31 + i * 0.07)
+            val y = h * SPOT_Y[i] + h * 0.14f * drift(t, i * 2.9 + 1.0, 0.23 + i * 0.05)
+            matrix.setTranslate(x, y)
+            shader.setLocalMatrix(matrix)
             paint.shader = shader
             canvas.drawRect(0f, 0f, w, h, paint)
         }
+        if (Palette.neo) canvas.drawRect(0f, 0f, w, h, dots)
+        // sekitar 25 gambar per detik; berhenti sendiri saat layar tidak digambar
+        if (Palette.moving && glows.isNotEmpty()) scheduleSelf(next, SystemClock.uptimeMillis() + 40)
+    }
+
+    /** Gabungan dua gelombang berbeda irama, sehingga geraknya terasa acak tetapi tetap halus. */
+    private fun drift(t: Double, phase: Double, speed: Double): Float =
+        if (!Palette.moving) 0f
+        else ((sin(t * speed + phase) + 0.6 * sin(t * speed * 2.3 + phase * 3)) / 1.6).toFloat()
+
+    private fun dotPattern(): Shader {
+        val density = Resources.getSystem().displayMetrics.density
+        val size = (18 * density).toInt()
+        val tile = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+        val dot = Paint(Paint.ANTI_ALIAS_FLAG)
+        dot.color = (Palette.border and 0x00FFFFFF) or 0x1F000000
+        Canvas(tile).drawCircle(size / 2f, size / 2f, 1.5f * density, dot)
+        return BitmapShader(tile, Shader.TileMode.REPEAT, Shader.TileMode.REPEAT)
     }
 
     override fun setAlpha(alpha: Int) {}
@@ -165,6 +226,12 @@ class Backdrop : Drawable() {
 
     @Deprecated("Deprecated in Java")
     override fun getOpacity() = PixelFormat.OPAQUE
+
+    private companion object {
+        val SPOT_X = floatArrayOf(0.1f, 0.95f, 0.2f)
+        val SPOT_Y = floatArrayOf(0.15f, 0.45f, 0.85f)
+        val RADIUS = floatArrayOf(0.75f, 0.7f, 0.8f)
+    }
 }
 
 /** Lingkaran statistik: progres 0..1 dengan nilai di tengah. */

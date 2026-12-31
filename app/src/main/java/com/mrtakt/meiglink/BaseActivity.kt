@@ -1,5 +1,7 @@
 package com.mrtakt.meiglink
 
+import android.graphics.drawable.LayerDrawable
+import android.graphics.drawable.Drawable
 import android.app.Activity
 import android.app.Dialog
 import android.content.ActivityNotFoundException
@@ -181,7 +183,26 @@ abstract class BaseActivity : Activity() {
 
     fun rounded(color: Int, radius: Int) = GradientDrawable().apply {
         setColor(color)
-        cornerRadius = radius.toFloat()
+        cornerRadius = radius * Palette.corner
+        if (Palette.neo) setStroke(dp(2), Palette.border)
+    }
+
+    /** Bidang kartu dan tombol; pada Neo-Brutalism diberi bayangan padat ke kanan bawah. */
+    fun surface(radius: Int = dp(24), from: Int = Palette.card, to: Int = Palette.cardEnd): Drawable {
+        val face = glass(radius, from, to)
+        // AMOLED: bidang berwarna diganti hitam dengan garis tepi warna aksen
+        if (Palette.style == "amoled" && from == Palette.fill) {
+            return glass(radius, Palette.card, Palette.card).apply { setStroke(dp(1) + dp(1) / 2, Palette.accent) }
+        }
+        if (!Palette.neo) return face
+        val shade = GradientDrawable()
+        shade.setColor(Palette.shadow)
+        shade.cornerRadius = radius * Palette.corner
+        val depth = dp(4)
+        return LayerDrawable(arrayOf<Drawable>(shade, face)).apply {
+            setLayerInset(0, depth, depth, 0, 0)
+            setLayerInset(1, 0, 0, depth, depth)
+        }
     }
 
     fun column() = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
@@ -189,15 +210,15 @@ abstract class BaseActivity : Activity() {
     /** Lapisan kaca: gradasi tembus pandang dengan garis tepi terang. */
     fun glass(radius: Int = dp(24), from: Int = Palette.card, to: Int = Palette.cardEnd) =
         GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(from, to)).apply {
-            cornerRadius = radius.toFloat()
-            setStroke(dp(1), Palette.border)
+            cornerRadius = radius * Palette.corner
+            setStroke(if (Palette.neo) dp(2) + dp(1) / 2 else dp(1), Palette.border)
         }
 
-    fun accentGlass(radius: Int = dp(24)) = glass(radius, Palette.fill, Palette.fillEnd)
+    fun accentGlass(radius: Int = dp(24)) = surface(radius, Palette.fill, Palette.fillEnd)
 
     fun card(parent: LinearLayout, color: Int = Palette.card): LinearLayout {
         val c = column()
-        c.background = if (color == Palette.accent) accentGlass() else glass()
+        c.background = if (color == Palette.accent) accentGlass() else surface()
         c.setPadding(dp(18), dp(16), dp(18), dp(16))
         val lp = LinearLayout.LayoutParams(MATCH, WRAP)
         lp.setMargins(0, 0, 0, dp(12))
@@ -212,7 +233,8 @@ abstract class BaseActivity : Activity() {
         t.text = value
         t.textSize = size
         t.setTextColor(color)
-        if (bold) t.typeface = Typeface.DEFAULT_BOLD
+        if (bold) t.typeface = if (Palette.neo && size >= 20f) Typeface.create(Typeface.DEFAULT, Typeface.BOLD_ITALIC)
+        else Typeface.DEFAULT_BOLD
         t.setPadding(0, dp(3), 0, dp(3))
         parent.addView(t)
         return t
@@ -228,8 +250,13 @@ abstract class BaseActivity : Activity() {
     fun chip(parent: LinearLayout, glyph: Glyph, color: Int = Palette.accent) {
         val box = column()
         box.gravity = Gravity.CENTER
-        box.background = rounded((color and 0x00FFFFFF) or 0x26000000, dp(11))
-        box.addView(IconView(this, glyph, color), LinearLayout.LayoutParams(dp(18), dp(18)))
+        box.background = when (Palette.style) {
+            "amoled" -> null
+            "you" -> rounded((color and 0x00FFFFFF) or 0x26000000, dp(40))
+            "neo" -> rounded(color, dp(11))
+            else -> rounded((color and 0x00FFFFFF) or 0x26000000, dp(11))
+        }
+        box.addView(IconView(this, glyph, if (Palette.neo) Color.WHITE else color), LinearLayout.LayoutParams(dp(18), dp(18)))
         val lp = LinearLayout.LayoutParams(dp(34), dp(34))
         lp.setMargins(0, 0, dp(10), 0)
         parent.addView(box, lp)
@@ -240,7 +267,13 @@ abstract class BaseActivity : Activity() {
         h.gravity = Gravity.CENTER_VERTICAL
         h.setPadding(0, 0, 0, dp(8))
         chip(h, glyph)
-        label(h, value, 16f, bold = true)
+        val title = label(h, value, 16f, bold = true)
+        if (Palette.style == "amoled") {
+            title.textSize = 13f
+            title.isAllCaps = true
+            title.letterSpacing = 0.14f
+        }
+        if (Palette.style == "you") title.textSize = 18f
         parent.addView(h)
     }
 
@@ -345,7 +378,11 @@ abstract class BaseActivity : Activity() {
         b.isAllCaps = false
         b.setTextColor(textColor)
         b.text = if (glyph == null) name else withIcon(name, glyph, textColor)
-        b.background = if (filled) accentGlass(dp(16)) else rounded(Palette.bg, dp(16))
+        b.background = when {
+            filled -> accentGlass(dp(16))
+            Palette.neo -> surface(dp(16), Palette.card, Palette.card)
+            else -> rounded(Palette.bg, dp(16))
+        }
         b.stateListAnimator = null
         pressable(b) { click() }
         val lp = LinearLayout.LayoutParams(MATCH, dp(48))
