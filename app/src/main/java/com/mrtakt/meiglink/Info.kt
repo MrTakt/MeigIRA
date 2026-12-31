@@ -397,7 +397,7 @@ private fun MainActivity.socialRow(parent: LinearLayout) {
     ).filter { it.third.isNotEmpty() }
     if (links.isEmpty()) return
     val line = LinearLayout(this)
-    line.gravity = Gravity.CENTER
+    line.gravity = Gravity.CENTER_HORIZONTAL // CENTER membuat ikon turun dan terpotong
     for ((name, icon, url) in links) {
         val view = ImageView(this)
         view.setImageResource(icon)

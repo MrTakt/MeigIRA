@@ -384,6 +384,8 @@ abstract class BaseActivity : Activity() {
             else -> rounded(Palette.bg, dp(16))
         }
         b.stateListAnimator = null
+        // Neo-Brutalism: bayangan 4dp di kanan bawah, jadi isi digeser agar tetap di tengah bidang
+        if (Palette.neo) b.setPadding(dp(8), 0, dp(12), dp(4))
         pressable(b) { click() }
         val lp = LinearLayout.LayoutParams(MATCH, dp(48))
         lp.setMargins(0, dp(6), 0, dp(6))
@@ -507,6 +509,7 @@ abstract class BaseActivity : Activity() {
                 click()
             }
             b.background = rounded(background, dp(16))
+            b.setPadding(dp(8), 0, dp(8), 0) // tombol popup tanpa bayangan
             b.setTextColor(if (background == Palette.bg) textColor else Color.WHITE)
             buttons.addView(cell, LinearLayout.LayoutParams(0, WRAP, 1f))
         }
