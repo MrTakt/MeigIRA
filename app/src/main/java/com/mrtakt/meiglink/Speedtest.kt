@@ -16,11 +16,11 @@ import kotlin.math.log10
 private const val SERVER = "https://speed.cloudflare.com"
 
 /** Server uji unduh; file null berarti Cloudflare. Unggah selalu lewat Cloudflare. */
-private class TestServer(val key: String, val name: String, val file: String?)
+private class TestServer(val key: String, val name: String, vararg val files: String)
 
 private val SERVERS = listOf(
-    TestServer("cloudflare", "Cloudflare", null),
-    TestServer("linode", "Linode SG", "http://speedtest.singapore.linode.com/100MB-singapore.bin"),
+    TestServer("cloudflare", "Cloudflare"),
+    TestServer("vultr", "Vultr SG", "https://sgp-ping.vultr.com/vultr.com.100MB.bin"),
     TestServer("hetzner_sg", "Hetzner SG", "https://sin-speed.hetzner.com/100MB.bin"),
     TestServer("hetzner_de", "Hetzner DE", "https://fsn1-speed.hetzner.com/100MB.bin")
 )
@@ -33,26 +33,57 @@ private fun connect(path: String): HttpURLConnection {
     val c = URL(address).openConnection() as HttpURLConnection
     c.connectTimeout = 6000
     c.readTimeout = 10000
-    c.setRequestProperty("User-Agent", APP_NAME)
+    c.setRequestProperty("User-Agent", "Mozilla/5.0 (Android) $APP_NAME")
+    c.setRequestProperty("Accept-Encoding", "identity")
     return c
 }
 
-private fun ping(server: TestServer): Long {
+/** Buka alamat unduhan dan ikuti pengalihan, termasuk dari http ke https. */
+private fun openDownload(address: String, probe: Boolean = false): HttpURLConnection {
+    var target = address
+    repeat(5) {
+        val c = connect(target)
+        c.instanceFollowRedirects = false
+        if (probe) c.setRequestProperty("Range", "bytes=0-0") // cukup satu byte untuk mengukur ping
+        val code = c.responseCode
+        if (code == 200 || code == 206) return c
+        val next = c.getHeaderField("Location")
+        c.disconnect()
+        if (code !in 300..399 || next == null) throw IOException("Server menjawab kode $code")
+        target = URL(URL(target), next).toString()
+    }
+    throw IOException("Terlalu banyak pengalihan")
+}
+
+/** Alamat pertama yang menjawab; null berarti Cloudflare. */
+private fun pick(server: TestServer): String? {
+    if (server.files.isEmpty()) return null
+    var last: Throwable? = null
+    for (file in server.files) {
+        val tried = runCatching { openDownload(file, probe = true).disconnect() }
+        if (tried.isSuccess) return file
+        last = tried.exceptionOrNull()
+    }
+    throw IOException("${server.name}: ${last?.message ?: last?.javaClass?.simpleName}")
+}
+
+private fun ping(file: String?): Long {
     val times = (0 until 5).map {
         val start = System.nanoTime()
-        val c = connect(server.file ?: "/__down?bytes=0")
-        if (server.file != null) c.requestMethod = "HEAD"
-        if (c.responseCode != 200) throw IOException("Server speedtest tidak menjawab")
-        if (server.file == null) c.inputStream.use { it.readBytes() }
+        if (file == null) {
+            val c = connect("/__down?bytes=0")
+            if (c.responseCode != 200) throw IOException("Server menjawab kode ${c.responseCode}")
+            c.inputStream.use { it.readBytes() }
+        } else openDownload(file, probe = true).disconnect()
         (System.nanoTime() - start) / 1_000_000
     }
     return times.sorted()[1]
 }
 
-private fun downloadLoop(server: TestServer, bytes: AtomicLong, alive: () -> Boolean) {
+private fun downloadLoop(file: String?, bytes: AtomicLong, alive: () -> Boolean) {
     val buffer = ByteArray(32768)
     while (alive()) {
-        val c = connect(server.file ?: "/__down?bytes=10000000")
+        val c = if (file == null) connect("/__down?bytes=10000000") else openDownload(file)
         try {
             val input = c.inputStream
             while (alive()) {
@@ -104,7 +135,10 @@ private fun measure(
     val alive = {
         !cancel.get() && System.currentTimeMillis() - start < TEST_MILLIS && bytes.get() < limit
     }
-    val threads = (0 until workers).map { Thread { runCatching { work(bytes, alive) } }.apply { start() } }
+    var failure: Throwable? = null
+    val threads = (0 until workers).map {
+        Thread { runCatching { work(bytes, alive) }.onFailure { failure = it } }.apply { start() }
+    }
     fun speed() = bytes.get() * 8 / 1000.0 / maxOf(1L, System.currentTimeMillis() - start)
     while (alive() && threads.any { it.isAlive }) {
         Thread.sleep(250)
@@ -112,7 +146,7 @@ private fun measure(
     }
     val result = speed()
     threads.forEach { it.join(1500) }
-    if (bytes.get() == 0L && !cancel.get()) throw IOException("Tidak ada sambungan internet")
+    if (bytes.get() == 0L && !cancel.get()) throw IOException(failure?.message ?: "Tidak ada sambungan internet")
     return result to bytes.get()
 }
 
@@ -188,9 +222,10 @@ fun MainActivity.speedTab(body: LinearLayout) {
                 val result = runCatching {
                     ui { status.text = "Mengukur ping..." }
                     val target = server
-                    val ms = ping(target)
+                    val file = pick(target)
+                    val ms = ping(file)
                     ui { latency.text = "$ms" }
-                    val received = measure(3, 200_000_000, cancel, { bytes, alive -> downloadLoop(target, bytes, alive) }) { show(it, "Menguji unduh...") }
+                    val received = measure(3, 200_000_000, cancel, { bytes, alive -> downloadLoop(file, bytes, alive) }) { show(it, "Menguji unduh...") }
                     if (cancel.get()) return@runCatching
                     ui { down.text = mbps(received.first) }
                     val sent = measure(2, 60_000_000, cancel, ::uploadLoop) { show(it, "Menguji unggah...") }
@@ -209,7 +244,7 @@ fun MainActivity.speedTab(body: LinearLayout) {
                     status.text = when {
                         cancel.get() -> "Dihentikan"
                         result.isSuccess -> summary
-                        else -> "Gagal. Pastikan internet aktif lalu coba lagi."
+                        else -> "Gagal. ${result.exceptionOrNull()?.message ?: "Periksa koneksi internet."}"
                     }
                 }
             }.start()

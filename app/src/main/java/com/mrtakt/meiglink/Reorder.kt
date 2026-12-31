@@ -1,6 +1,7 @@
 package com.mrtakt.meiglink
 
 import android.annotation.SuppressLint
+import android.view.Gravity
 import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.View
@@ -24,8 +25,11 @@ fun MainActivity.reorderable(box: LinearLayout) {
     val original = box.cards().map { it.tag as String }
     arrange(box, prefs.getString(ORDER, "").orEmpty().split(","))
     box.cards().forEach { drag(box, it) }
-    label(box, "Tahan lalu geser kartu untuk mengatur urutan.", 12f, Palette.muted)
-    button(box, "Kembalikan urutan awal", Palette.text, Glyph.RESTART) {
+    label(box, "Tahan lalu geser kartu untuk mengatur urutan.", 12f, Palette.muted).gravity = Gravity.CENTER
+    val reset = label(box, "Kembalikan urutan awal", 13f, Palette.accent, true)
+    reset.gravity = Gravity.CENTER
+    reset.setPadding(0, dp(8), 0, dp(12))
+    pressable(reset) {
         prefs.edit().remove(ORDER).apply()
         arrange(box, original)
     }

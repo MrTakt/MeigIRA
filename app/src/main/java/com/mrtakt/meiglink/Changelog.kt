@@ -5,6 +5,14 @@ import android.widget.LinearLayout
 // Catatan perubahan. Tambahkan versi baru di paling atas setiap akan rilis.
 
 private val CHANGES = listOf(
+    "0.3.4" to listOf(
+        "4 tema baru: Aurora, AMOLED, Pelangi, Komet",
+        "Mode Sistem, Terang, dan Gelap",
+        "Auto restart router terjadwal (via Wi-Fi)",
+        "Geser layar untuk pindah menu",
+        "Server speedtest baru",
+        "Perbaikan bug dan tampilan menu"
+    ),
     "0.3.0" to listOf(
         "Beranda baru: sinyal menyatu dengan operator, kecepatan menyatu dengan pemakaian data",
         "Kartu Beranda bisa dipindah dengan tahan lalu geser",

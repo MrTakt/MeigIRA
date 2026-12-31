@@ -1,5 +1,6 @@
 package com.mrtakt.meiglink
 
+import android.widget.ImageView
 import android.graphics.Color
 import android.os.SystemClock
 import android.text.TextUtils
@@ -177,7 +178,7 @@ private fun MainActivity.deviceTile(parent: LinearLayout, d: Device) {
     val state = if (d.blocked) Palette.bad else Palette.accent
 
     val box = column()
-    box.background = glass(dp(22))
+    box.background = surface(dp(22))
     box.setPadding(dp(14), dp(14), dp(12), dp(12))
 
     val top = LinearLayout(this)
@@ -213,7 +214,7 @@ private fun MainActivity.deviceTile(parent: LinearLayout, d: Device) {
     }
     label(box, info, 12f, if (d.away) Palette.muted else state, true)
 
-    if (d.self) box.background = glass(dp(22), soft(Palette.accent), Palette.cardEnd)
+    if (d.self) box.background = surface(dp(22), soft(Palette.accent), Palette.cardEnd)
 
     pressable(box) {
         val lines = mutableListOf("MAC: ${d.mac}")
@@ -353,26 +354,61 @@ fun MainActivity.connectionPage() {
 
 fun MainActivity.settingsPage() {
     content.removeAllViews()
-    val device = card(content)
-    heading(device, Glyph.TOWER, "Router Internet Rakyat")
-    routerPhoto(device, 160)
-    label(device, "MeiG SRT838CX adalah perangkat (CPE) 5G dari layanan Internet Rakyat. " +
-        "Sinyal seluler diubah menjadi Wi-Fi dan jaringan kabel.", 14f)
-    row(device, Glyph.WIFI, "Alamat admin", "192.168.1.1")
-    label(device, ONLY_FOR, 12f, Palette.muted)
-
     val about = card(content)
-    val logo = LinearLayout.LayoutParams(dp(96), dp(96))
+    val logo = LinearLayout.LayoutParams(dp(72), dp(72))
     logo.gravity = Gravity.CENTER_HORIZONTAL
     about.addView(LogoView(this), logo)
-    label(about, APP_NAME, 20f, bold = true).gravity = Gravity.CENTER
-    label(about, "Aplikasi untuk memantau dan mengatur router dari HP", 13f, Palette.muted).gravity = Gravity.CENTER
+    label(about, APP_NAME, 22f, bold = true).gravity = Gravity.CENTER
+    label(about, "Aplikasi pemantauan dan pengelolaan router", 13f, Palette.muted).gravity = Gravity.CENTER
     label(about, "Versi $installedVersion", 12f, Palette.muted).gravity = Gravity.CENTER
-    button(about, "Periksa pembaruan", Palette.accent, Glyph.DOWN) { checkUpdate(manual = true) }
+    button(about, "Periksa Pembaruan", Palette.accent, Glyph.DOWN) { checkUpdate(manual = true) }
+
+    val device = card(content)
+    heading(device, Glyph.TOWER, "Perangkat yang Didukung")
+    routerPhoto(device, 160)
+    label(device, "MeiG SRT838CX merupakan perangkat CPE 5G dari layanan Internet Rakyat yang " +
+        "meneruskan jaringan seluler ke Wi-Fi dan jaringan kabel.", 14f)
+    row(device, Glyph.WIFI, "Alamat admin", "192.168.1.1")
+    label(device, ONLY_FOR, 12f, Palette.muted)
 
     changelogCard()
 
     val maker = card(content)
-    label(maker, "Dibuat oleh : $CREATOR\ndibantu oleh Claude", 14f).gravity = Gravity.CENTER
-    button(maker, "github.com/$REPO", Palette.text, Glyph.CODE) { openRepo() }
+    heading(maker, Glyph.CODE, "Pengembang")
+    label(maker, "Dikembangkan oleh $CREATOR dengan bantuan Claude.", 14f)
+    label(maker, "Temukan kendala atau memiliki usulan fitur? Sampaikan melalui GitHub Issues.", 13f, Palette.muted)
+    button(maker, "Laporkan Bug atau Usulkan Fitur", Palette.accent, Glyph.INFO) {
+        openLink("$GITHUB_URL/issues/new/choose")
+    }
+    button(maker, "Repositori GitHub", Palette.text, Glyph.CODE) { openRepo() }
+    socialRow(maker)
+}
+
+// Isi dengan tautan profil. Yang dikosongkan tidak ditampilkan.
+private const val FACEBOOK_URL = "https://www.facebook.com/yukisubagja"
+private const val INSTAGRAM_URL = "https://www.instagram.com/yuki21_"
+private const val GITHUB_PROFILE_URL = "https://github.com/MrTakt"
+
+private fun MainActivity.socialRow(parent: LinearLayout) {
+    val links = listOf(
+        Triple("Facebook", R.drawable.ic_facebook, FACEBOOK_URL),
+        Triple("Instagram", R.drawable.ic_instagram, INSTAGRAM_URL),
+        Triple("GitHub", R.drawable.ic_github, GITHUB_PROFILE_URL)
+    ).filter { it.third.isNotEmpty() }
+    if (links.isEmpty()) return
+    val line = LinearLayout(this)
+    line.gravity = Gravity.CENTER_HORIZONTAL // CENTER membuat ikon turun dan terpotong
+    for ((name, icon, url) in links) {
+        val view = ImageView(this)
+        view.setImageResource(icon)
+        view.setColorFilter(Palette.text) // ikut tema dan mode gelap/terang
+        view.setPadding(dp(12), dp(12), dp(12), dp(12))
+        view.background = rounded(Palette.bg, dp(24))
+        view.contentDescription = name
+        view.setOnClickListener { openLink(url) }
+        val size = LinearLayout.LayoutParams(dp(48), dp(48))
+        size.setMargins(dp(8), dp(12), dp(8), 0)
+        line.addView(view, size)
+    }
+    parent.addView(line, LinearLayout.LayoutParams(MATCH, WRAP))
 }
