@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MeigLink – Aplikasi Router MeiG SRT838CX Internet Rakyat</title>
+<meta name="description" content="Unduh MeigLink, aplikasi Android pihak ketiga untuk router 5G MeiG SRT838CX Internet Rakyat: pantau sinyal, atur Wi-Fi, lihat perangkat, speedtest, dan restart otomatis.">
+<link rel="canonical" href="https://mrtakt.github.io/MeigIRA/">
+<link rel="icon" href="img/logo.png">
+<meta property="og:type" content="website">
+<meta property="og:title" content="MeigLink – Aplikasi Router MeiG SRT838CX">
+<meta property="og:description" content="Unduh MeigLink, aplikasi Android pihak ketiga untuk router 5G MeiG SRT838CX Internet Rakyat: pantau sinyal, atur Wi-Fi, lihat perangkat, speedtest, dan restart otomatis.">
+<meta property="og:url" content="https://mrtakt.github.io/MeigIRA/">
+<meta property="og:image" content="https://mrtakt.github.io/MeigIRA/img/router.png">
+<script type="application/ld+json">[{"@context": "https://schema.org", "@type": "SoftwareApplication", "name": "MeigLink", "operatingSystem": "Android 7.0+", "applicationCategory": "UtilitiesApplication", "description": "Unduh MeigLink, aplikasi Android pihak ketiga untuk router 5G MeiG SRT838CX Internet Rakyat: pantau sinyal, atur Wi-Fi, lihat perangkat, speedtest, dan restart otomatis.", "url": "https://mrtakt.github.io/MeigIRA/", "downloadUrl": "https://github.com/MrTakt/MeigIRA/releases/latest", "offers": {"@type": "Offer", "price": "0", "priceCurrency": "IDR"}, "author": {"@type": "Person", "name": "Yuki"}}]</script>
+<style>
+:root{--accent:#d9480f;--bg:#f6f0dc;--card:#fffdf2;--soft:#f1ebd3;--text:#171717;--muted:#5e5a4e;--line:#171717;--dot:#0000001f;--ink:var(--accent);color-scheme:light;--light:block;--night:none}
+@media(prefers-color-scheme:dark){:root:not([data-mode=light]){--bg:#262833;--card:#363949;--soft:#464a5e;--text:#f4f1e6;--muted:#c2c3cf;--line:#0c0d12;--dot:#00000055;--ink:color-mix(in srgb,var(--accent) 55%,#fff);color-scheme:dark;--light:none;--night:block}}
+:root[data-mode=dark]{--bg:#262833;--card:#363949;--soft:#464a5e;--text:#f4f1e6;--muted:#c2c3cf;--line:#0c0d12;--dot:#00000055;--ink:color-mix(in srgb,var(--accent) 55%,#fff);color-scheme:dark;--light:none;--night:block}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth;scroll-padding-top:84px}
+body{margin:0;background:var(--bg) radial-gradient(var(--dot) 2px,transparent 2.5px) 0 0/22px 22px;color:var(--text);font:16px/1.6 system-ui,sans-serif}
+.wrap{max-width:1080px;margin:auto;padding:0 18px}
+h1,h2,h3{line-height:1.25}
+h3{margin:0 0 4px;font-size:1rem}
+p{margin:6px 0;color:var(--muted)}
+a{color:var(--ink);font-weight:600}
+nav{position:sticky;top:0;z-index:5;background:var(--card);border-bottom:2.5px solid var(--line)}
+nav .wrap{display:flex;align-items:center;gap:22px;height:64px}
+.brand{display:flex;align-items:center;gap:10px;margin-right:auto;font:900 italic 1.15rem system-ui,sans-serif;color:var(--text);text-decoration:none;text-transform:uppercase}
+.links{display:none;gap:22px}
+.links a{color:var(--text);text-decoration:none}
+.btn,.box,article,details,li,figure img{border:2.5px solid var(--line);border-radius:14px;box-shadow:5px 5px 0 var(--line)}
+.box,article,details,li{background:var(--card)}
+.btn{display:inline-block;padding:14px 28px;background:var(--accent);color:#fff;font-weight:800;text-decoration:none;text-align:center}
+.btn.alt{background:var(--card);color:var(--text)}
+.btn.small{padding:6px 16px;box-shadow:3px 3px 0 var(--line)}
+.btn:active{transform:translate(3px,3px);box-shadow:1px 1px 0 var(--line)}
+.hero{display:grid;gap:8px;padding-top:34px;text-align:center}
+.tag{display:inline-block;padding:3px 12px;background:#c6ef62;color:#171717;font-weight:800;font-size:.8rem;border:2px solid var(--line);border-radius:8px}
+h1{margin:14px 0 10px;font-size:clamp(1.8rem,7.5vw,3.1rem);font-weight:900;font-style:italic;text-transform:uppercase}
+h1 em{color:var(--ink)}
+.actions{display:flex;flex-direction:column;gap:14px;margin:20px 0 10px}
+.hero img{width:100%;max-width:440px;height:auto;margin:auto}
+section{padding-top:56px}
+h2{margin:0 0 22px;font-size:clamp(1.4rem,5vw,1.9rem);font-weight:900;font-style:italic;text-transform:uppercase}
+h2::after{content:"";display:block;width:64px;height:9px;margin-top:6px;background:var(--accent);border:2px solid var(--line);border-radius:4px}
+.grid{display:grid;grid-template-columns:repeat(2,1fr);gap:14px}
+article{padding:14px}
+article p{font-size:.88rem;line-height:1.5}
+article span{display:inline-grid;place-items:center;width:46px;height:46px;margin-bottom:10px;font-size:1.4rem;background:#ffc043;border:2.5px solid var(--line);border-radius:12px;box-shadow:3px 3px 0 var(--line)}
+article:nth-child(4n+2) span{background:#ff7a9c}
+article:nth-child(4n+3) span{background:#45d6d0}
+article:nth-child(4n) span{background:#c6ef62}
+.shots{display:flex;gap:18px;overflow-x:auto;margin:0 -18px;padding:2px 18px 14px;scroll-snap-type:x mandatory;scroll-padding:0 18px}
+figure{margin:0;flex:0 0 min(68vw,240px);scroll-snap-align:center;text-align:center;font-weight:700;color:var(--muted)}
+figure img{width:100%;height:auto;margin-bottom:12px}
+figure img.l{display:var(--light)}
+figure img.d{display:var(--night)}
+.social{display:flex;justify-content:center;gap:14px;margin-bottom:14px}
+.social a{display:grid;place-items:center;width:48px;height:48px;background:var(--soft);color:var(--text);border:2.5px solid var(--line);border-radius:12px;box-shadow:3px 3px 0 var(--line)}
+.social svg{width:22px;height:22px;fill:currentColor}
+.about{margin:0 0 18px}
+.hint{font-size:.85rem;margin:0 0 12px}
+ol{list-style:none;margin:0;padding:0;display:grid;gap:18px;counter-reset:s}
+li{counter-increment:s;padding:18px}
+li::before{content:counter(s);display:grid;place-items:center;width:40px;height:40px;margin-bottom:10px;background:var(--accent);color:#fff;font-weight:900;border:2.5px solid var(--line);border-radius:10px}
+.faq{max-width:760px}
+details{margin-bottom:14px;padding:14px 16px}
+summary{cursor:pointer;font-weight:700}
+.two{display:grid;gap:18px}
+.box{padding:20px}
+.row{display:flex;flex-wrap:wrap;gap:10px;margin-top:12px}
+button{font:700 .95rem system-ui,sans-serif;color:var(--text);background:var(--soft);border:2.5px solid var(--line);border-radius:10px;cursor:pointer}
+[data-set]{flex:1;padding:10px}
+button[data-set][aria-pressed=true]{background:var(--accent);color:#fff}
+button[data-color]{width:42px;height:42px;color:#fff}
+button[data-color][aria-pressed=true]::after{content:"✓"}
+footer{margin-top:56px;padding:22px 0;text-align:center;font-size:.9rem;border-top:2.5px solid var(--line);background:var(--card)}
+@media(min-width:760px){
+.links{display:flex}
+.hero{grid-template-columns:1.1fr 1fr;align-items:center;text-align:left;gap:32px;padding-top:64px}
+.actions{flex-direction:row}
+.hero img{max-width:520px}
+.grid{grid-template-columns:repeat(4,1fr);gap:18px}
+article{padding:18px}
+.shots{display:grid;grid-template-columns:repeat(5,1fr);margin:0;padding:0;overflow:visible}
+.hint{display:none}
+ol{grid-template-columns:repeat(3,1fr)}
+.two{grid-template-columns:1fr 1fr}
+}
+</style>
+</head>
+<body>
+<nav><div class="wrap"><a class="brand" href="#"><img src="img/logo.png" width="34" height="34" alt="">MeigLink</a>
+<div class="links"><a href="#fitur">Fitur</a><a href="#tampilan">Tampilan</a><a href="#pasang">Cara pasang</a><a href="#tanya">Tanya jawab</a></div>
+<a class="btn small" href="https://github.com/MrTakt/MeigIRA/releases/latest">Unduh</a></div></nav>
+<div class="wrap">
+<header class="hero">
+<div><span class="tag">APLIKASI PIHAK KETIGA</span>
+<h1>Router 5G kamu, <em>dalam genggaman</em></h1>
+<p>MeigLink adalah aplikasi Android untuk router MeiG SRT838CX Internet Rakyat. Pantau sinyal, atur Wi-Fi, dan lihat siapa yang tersambung tanpa membuka browser.</p>
+<div class="actions"><a class="btn" href="https://github.com/MrTakt/MeigIRA/releases/latest">⬇ Unduh APK Terbaru</a><a class="btn alt" href="https://github.com/MrTakt/MeigIRA">Lihat kode sumber</a></div>
+<p><small>Gratis · Android 7.0 ke atas</small></p></div>
+<img src="img/router.png" width="900" height="591" alt="Router 5G MeiG SRT838CX Internet Rakyat">
+</header>
+<main>
+<section id="fitur"><h2>Fitur utama</h2><div class="grid"><article><span aria-hidden="true">📡</span><h3>Pantau sinyal 5G</h3><p>Operator, RSRP, RSRQ, SNR, dan SINR dalam satu kartu.</p></article><article><span aria-hidden="true">📊</span><h3>Pemakaian data</h3><p>Kecepatan saat ini, grafik 7 atau 31 hari, dan batas kuota.</p></article><article><span aria-hidden="true">📱</span><h3>Perangkat tersambung</h3><p>Lihat kekuatan Wi-Fi, beri nama, atau blokir.</p></article><article><span aria-hidden="true">📶</span><h3>Atur Wi-Fi</h3><p>Nama, password, kanal, WPS, filter MAC, dan QR untuk tamu.</p></article><article><span aria-hidden="true">⚡</span><h3>Speedtest dan Ping</h3><p>Uji unduh, unggah, dan ping lengkap dengan riwayat.</p></article><article><span aria-hidden="true">🎯</span><h3>Cari sinyal</h3><p>Bantu menentukan posisi router terbaik.</p></article><article><span aria-hidden="true">⏰</span><h3>Restart otomatis</h3><p>Jadwalkan restart router sesuai jam dan hari.</p></article><article><span aria-hidden="true">🎨</span><h3>4 tema</h3><p>Aurora, AMOLED, Pelangi, dan Komet, dengan mode terang atau gelap.</p></article></div></section>
+<section id="tampilan"><h2>Tampilan aplikasi</h2><p class="about">Tampilan di bawah memakai <b>tema Komet</b> (gaya Neo-Brutalism), mode terang dan gelapnya mengikuti halaman ini. Tersedia juga tema Aurora, AMOLED, dan Pelangi.</p><p class="hint">Geser ke samping untuk melihat semua halaman →</p><div class="shots"><figure><img class="l" src="img/login-terang.jpg" width="480" height="1007" loading="lazy" alt="Halaman Masuk MeigLink tema Komet mode terang"><img class="d" src="img/login.jpg" width="480" height="1007" loading="lazy" alt="Halaman Masuk MeigLink tema Komet mode gelap"><figcaption>Masuk</figcaption></figure><figure><img class="l" src="img/beranda-terang.jpg" width="480" height="1007" loading="lazy" alt="Halaman Beranda MeigLink tema Komet mode terang"><img class="d" src="img/beranda.jpg" width="480" height="1007" loading="lazy" alt="Halaman Beranda MeigLink tema Komet mode gelap"><figcaption>Beranda</figcaption></figure><figure><img class="l" src="img/perangkat-terang.jpg" width="480" height="1007" loading="lazy" alt="Halaman Perangkat MeigLink tema Komet mode terang"><img class="d" src="img/perangkat.jpg" width="480" height="1007" loading="lazy" alt="Halaman Perangkat MeigLink tema Komet mode gelap"><figcaption>Perangkat</figcaption></figure><figure><img class="l" src="img/menu-terang.jpg" width="480" height="1007" loading="lazy" alt="Halaman Menu MeigLink tema Komet mode terang"><img class="d" src="img/menu.jpg" width="480" height="1007" loading="lazy" alt="Halaman Menu MeigLink tema Komet mode gelap"><figcaption>Menu</figcaption></figure><figure><img class="l" src="img/tentang-terang.jpg" width="480" height="1007" loading="lazy" alt="Halaman Tentang MeigLink tema Komet mode terang"><img class="d" src="img/tentang.jpg" width="480" height="1007" loading="lazy" alt="Halaman Tentang MeigLink tema Komet mode gelap"><figcaption>Tentang</figcaption></figure></div></section>
+<section id="pasang"><h2>Cara pasang</h2><ol><li><h3>Unduh dan pasang</h3><p>Ambil file <b>.apk</b> dari <a href="https://github.com/MrTakt/MeigIRA/releases/latest">rilis terbaru</a>. Izinkan pemasangan dari sumber tersebut bila diminta.</p></li><li><h3>Sambungkan Wi-Fi</h3><p>Hubungkan HP ke Wi-Fi router MeiG SRT838CX.</p></li><li><h3>Masuk</h3><p>Alamat <b>192.168.1.1</b>, dengan akun yang tertera di bagian bawah router.</p></li></ol></section>
+<section id="tanya" class="faq"><h2>Pertanyaan umum</h2><details><summary>Bagaimana cara login ke router MeiG SRT838CX?</summary><p>Sambungkan HP ke Wi-Fi router, buka MeigLink, lalu isi alamat 192.168.1.1 beserta nama pengguna dan kata sandi yang tertera di bagian bawah router.</p></details><details><summary>Bagaimana cara restart otomatis router Internet Rakyat?</summary><p>Buka Menu, pilih Restart Otomatis, lalu tentukan jam dan hari. Saat jadwal berjalan, HP harus tersambung ke Wi-Fi router.</p></details><details><summary>Bagaimana melihat siapa saja yang memakai Wi-Fi saya?</summary><p>Halaman Perangkat menampilkan perangkat yang tersambung. Perangkat bisa diberi nama panggilan atau diblokir.</p></details><details><summary>Aplikasi tidak bisa terhubung ke router, apa yang harus dilakukan?</summary><p>Pastikan HP tersambung ke Wi-Fi router, matikan data seluler, lalu coba lagi.</p></details><details><summary>Apakah MeigLink aplikasi resmi?</summary><p>MeigLink adalah aplikasi pihak ketiga, tidak berafiliasi dengan MeiG maupun Internet Rakyat.</p></details><details><summary>Router lain bisa dipakai?</summary><p>Aplikasi dibuat untuk MeiG SRT838CX. Tipe atau firmware lain mungkin berbeda.</p></details></section>
+<section class="two">
+<div class="box"><h3>Bantuan</h3><p>Menemukan bug atau punya usulan fitur? <a href="https://github.com/MrTakt/MeigIRA/issues/new/choose">Buat Issue di GitHub</a>. Jangan cantumkan password, nomor seri, atau IMEI.</p><p>Aplikasi berkomunikasi dengan router lewat HTTP di jaringan lokal. Gunakan hanya di Wi-Fi yang Anda percaya.</p></div>
+<div class="box"><h3>Tampilan halaman</h3><div class="row"><button type="button" data-set="system">Sistem</button><button type="button" data-set="light">Terang</button><button type="button" data-set="dark">Gelap</button></div><div class="row"><button type="button" data-color="#0ca678" aria-label="Hijau" style="background:#0ca678"></button><button type="button" data-color="#1c7ed6" aria-label="Biru" style="background:#1c7ed6"></button><button type="button" data-color="#7048e8" aria-label="Ungu" style="background:#7048e8"></button><button type="button" data-color="#d9480f" aria-label="Oranye" style="background:#d9480f"></button><button type="button" data-color="#d6336c" aria-label="Merah muda" style="background:#d6336c"></button></div></div>
+</section>
+</main>
+</div>
+<footer><div class="wrap"><div class="social"><a href="https://www.facebook.com/yukisubagja" aria-label="Facebook" title="Facebook" rel="me noopener"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9.101 23.691v-7.98H6.627v-3.667h2.474v-1.58c0-4.085 1.848-5.978 5.858-5.978.401 0 .955.042 1.468.103a8.68 8.68 0 0 1 1.141.195v3.325a8.623 8.623 0 0 0-.653-.036 26.805 26.805 0 0 0-.733-.009c-.707 0-1.259.096-1.675.309a1.686 1.686 0 0 0-.679.622c-.258.42-.374.995-.374 1.752v1.297h3.919l-.386 2.103-.287 1.564h-3.246v8.245C19.396 23.238 24 18.179 24 12.044c0-6.627-5.373-12-12-12s-12 5.373-12 12c0 5.628 3.874 10.35 9.101 11.647Z"/></svg></a><a href="https://www.instagram.com/yuki21_" aria-label="Instagram" title="Instagram" rel="me noopener"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7.0301.084c-1.2768.0602-2.1487.264-2.911.5634-.7888.3075-1.4575.72-2.1228 1.3877-.6652.6677-1.075 1.3368-1.3802 2.127-.2954.7638-.4956 1.6365-.552 2.914-.0564 1.2775-.0689 1.6882-.0626 4.947.0062 3.2586.0206 3.6671.0825 4.9473.061 1.2765.264 2.1482.5635 2.9107.308.7889.72 1.4573 1.388 2.1228.6679.6655 1.3365 1.0743 2.1285 1.38.7632.295 1.6361.4961 2.9134.552 1.2773.056 1.6884.069 4.9462.0627 3.2578-.0062 3.668-.0207 4.9478-.0814 1.28-.0607 2.147-.2652 2.9098-.5633.7889-.3086 1.4578-.72 2.1228-1.3881.665-.6682 1.0745-1.3378 1.3795-2.1284.2957-.7632.4966-1.636.552-2.9124.056-1.2809.0692-1.6898.063-4.948-.0063-3.2583-.021-3.6668-.0817-4.9465-.0607-1.2797-.264-2.1487-.5633-2.9117-.3084-.7889-.72-1.4568-1.3876-2.1228C21.2982 1.33 20.628.9208 19.8378.6165 19.074.321 18.2017.1197 16.9244.0645 15.6471.0093 15.236-.005 11.977.0014 8.718.0076 8.31.0215 7.0301.0839m.1402 21.6932c-1.17-.0509-1.8053-.2453-2.2287-.408-.5606-.216-.96-.4771-1.3819-.895-.422-.4178-.6811-.8186-.9-1.378-.1644-.4234-.3624-1.058-.4171-2.228-.0595-1.2645-.072-1.6442-.079-4.848-.007-3.2037.0053-3.583.0607-4.848.05-1.169.2456-1.805.408-2.2282.216-.5613.4762-.96.895-1.3816.4188-.4217.8184-.6814 1.3783-.9003.423-.1651 1.0575-.3614 2.227-.4171 1.2655-.06 1.6447-.072 4.848-.079 3.2033-.007 3.5835.005 4.8495.0608 1.169.0508 1.8053.2445 2.228.408.5608.216.96.4754 1.3816.895.4217.4194.6816.8176.9005 1.3787.1653.4217.3617 1.056.4169 2.2263.0602 1.2655.0739 1.645.0796 4.848.0058 3.203-.0055 3.5834-.061 4.848-.051 1.17-.245 1.8055-.408 2.2294-.216.5604-.4763.96-.8954 1.3814-.419.4215-.8181.6811-1.3783.9-.4224.1649-1.0577.3617-2.2262.4174-1.2656.0595-1.6448.072-4.8493.079-3.2045.007-3.5825-.006-4.848-.0608M16.953 5.5864A1.44 1.44 0 1 0 18.39 4.144a1.44 1.44 0 0 0-1.437 1.4424M5.8385 12.012c.0067 3.4032 2.7706 6.1557 6.173 6.1493 3.4026-.0065 6.157-2.7701 6.1506-6.1733-.0065-3.4032-2.771-6.1565-6.174-6.1498-3.403.0067-6.156 2.771-6.1496 6.1738M8 12.0077a4 4 0 1 1 4.008 3.9921A3.9996 3.9996 0 0 1 8 12.0077"/></svg></a><a href="https://github.com/MrTakt" aria-label="GitHub" title="GitHub" rel="me noopener"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12"/></svg></a></div><p>Proyek pihak ketiga, tidak berafiliasi dengan MeiG maupun Internet Rakyat.</p></div></footer>
+<script>
+(function(){
+var r=document.documentElement,mode="system",color="#d9480f";
+try{mode=localStorage.getItem("mode")||mode;color=localStorage.getItem("color")||color}catch(e){}
+function paint(){
+r.dataset.mode=mode;r.style.setProperty("--accent",color);
+document.querySelectorAll("[data-set]").forEach(function(b){b.setAttribute("aria-pressed",b.dataset.set===mode)});
+document.querySelectorAll("button[data-color]").forEach(function(b){var on=b.dataset.color===color;b.setAttribute("aria-pressed",on);b.style.background=b.dataset.color});
+}
+document.addEventListener("click",function(e){
+var b=e.target.closest("button");if(!b)return;
+if(b.dataset.set)mode=b.dataset.set;if(b.dataset.color)color=b.dataset.color;
+try{localStorage.setItem("mode",mode);localStorage.setItem("color",color)}catch(e){}
+paint();
+});
+paint();
+})();
+</script>
+</body>
+</html>
